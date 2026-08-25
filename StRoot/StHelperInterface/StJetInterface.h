@@ -49,6 +49,7 @@ class TString;
 // STAR classes
 class StPicoDst;
 class StMuDst;
+class StEmcPosition;
 class StRefMultCorr;
 
 // Static variables used elsewhere in the class 
@@ -83,14 +84,15 @@ private:
   // Input data files
   StMuDst*                         	fMuDst; 					// Pointer to MuDST file to read
   StPicoDst*                        	fPicoDst;                          		// Pointer to PicoDST file to read
-  
+  StEmcPosition*                        fEmcPosition;                                 // Class for getting certain BEMC info
+
   // TObject pointers
-  TH1D*                                 fBgInfoHistograms[2];                          // Histograms for BG rho and sigma
-  // Charged jet histograms
-  TH1D*                                 fCJetNConstituentsHist;                         // Histograms for jet constituent count
-  TH1D*					fCJetPtHist[2];                                 // Histograms for jet pT, before/after subtraction
-  TH2D*                                 fCJetRapPhiHist;                                // Histogram for jet eta/phi position
-  TH1D*                                 fCJetArea;                                      // Histograms for jet area
+  TH1D*                                 fBgInfoHistograms[2];                           // Histograms for BG rho and sigma
+  // Jet histograms
+  TH1D*                                 fJetNConstituentsHist;                          // Histograms for jet constituent count
+  TH1D*					fJetPtHist[2];                                  // Histograms for jet pT, before/after subtraction
+  TH2D*                                 fJetRapPhiHist;                                 // Histogram for jet eta/phi position
+  TH1D*                                 fJetArea;                                       // Histograms for jet area
 
   // *----------- END class variables with bitwise overwrite
   Char_t memory_zero_end[1];
@@ -101,17 +103,18 @@ private:
   // so that they are not overwritten by zeros in the memory
   
   // Jet settings that take numerical values
-  double   fMaxRapidity;
-  double   fJetRadius;
-  double   fJetMinPt;
-  double   fGhostArea;
-  double   fHadCorrCoeff;
+  double   fMaxRapidity;             // Maximum (pseudo)rapidity range to accept tracks
+  double   fJetRadius;               // Radius of jets in eta-phi space
+  double   fJetMinPt;                // Minimum pT of jet to cluster
+  double   fGhostArea;               // Area of ghosts in the active grid
+  double   fHadCorrCoeff;            // Fraction of charged track energy to subtract from EMCal towers
+  double   fEMCalConstituentMass2;   // Value of mass in GeV (squared for efficiency) to use for 4-vector of EMCal tower
 
   // Class behavior flags
-  Bool_t   fCollectJetHistograms;  // Control whether the code writes summary histograms
-  Bool_t   fClusterEMCalTowers;    // Include EMCal towers in jet clustering, for full jets
-  Bool_t   fHadCorrExactTowMatch;  // Include in hadronic correction BEMC towers with exact matches
-  BooL_t   fHadCorrCloseTowMatch;  // Include in hadronic correction BEMC towers with close matches
+  Bool_t   fCollectJetHistograms;    // Control whether the code writes summary histograms
+  Bool_t   fClusterEMCalTowers;      // Include EMCal towers in jet clustering, for full jets
+  Bool_t   fHadCorrExactTowMatch;    // Include in hadronic correction BEMC towers with exact matches
+  Bool_t   fHadCorrCloseTowMatch;    // Include in hadronic correction BEMC towers with close matches
 
   // Output data files/formatting
   TFile*   fOutputFile;
@@ -146,7 +149,11 @@ public:
   void           WriteJetHistograms();
   void           PrintJetDefinition();
   // Setters
+  void SetFullJets()                            { fClusterEMCalTowers = true; }
+  void SetChargedJets()                         { fClusterEMCalTowers = false; }
+  void SetClusterEMCalTowers(bool emc)          { fClusterEMCalTowers = emc; }
   void SetJetMinPt(double minpt)                { fJetMinPt = minpt; };
+  void SetBTowConstituentMass(double mass)      { fEMCalConstituentMass2 = mass*mass; }
   void SetCollectJetHistograms(bool fHist)      { fCollectJetHistograms = fHist; }
   void SetOutputFile(TFile* newfile)            { fOutputFile = newfile; }
 

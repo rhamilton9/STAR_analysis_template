@@ -156,6 +156,7 @@ Int_t StTemplateMaker::Init() {
   
 
   // Set jet settings through StJetInterface
+  fJetInterface->SetFullJets();
   fJetInterface->SetJetMinPt(5);
   fJetInterface->SetGhostArea(0.01);
 
@@ -203,6 +204,8 @@ Int_t StTemplateMaker::Init() {
 
 
 // Initializer for an individual run
+// This is different from Init which runs only once at the start of running
+// This method runs at the start of each new run, and could be used to check for bad runs (TODO check that this works!)
 Int_t StTemplateMaker::InitRun(Int_t runumber) {
   // Just pass onto StMaker, 
   // could in principle add other functionality
