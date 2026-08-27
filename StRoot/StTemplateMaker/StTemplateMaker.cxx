@@ -146,6 +146,11 @@ Int_t StTemplateMaker::Init() {
   TDirectory* curDirectory = gDirectory;
   
   fOutputFile = new TFile(fOutputFileName, "RECREATE"); 
+
+  // Set jet settings through StJetInterface
+  fJetInterface->SetFullJets();
+  fJetInterface->SetJetMinPt(5);
+  fJetInterface->SetGhostArea(0.01);
   
   // Set up quality control histograms
   fOutputFile->cd();
@@ -154,11 +159,6 @@ Int_t StTemplateMaker::Init() {
   if (fCollectPIDHistograms)    BookPIDHistograms();
   if (fCollectJetHistograms)    BookJetHistograms();
   
-
-  // Set jet settings through StJetInterface
-  fJetInterface->SetFullJets();
-  fJetInterface->SetJetMinPt(5);
-  fJetInterface->SetGhostArea(0.01);
 
 
   // Set up TTree for run/event information

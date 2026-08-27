@@ -176,7 +176,8 @@ void StJetInterface::BookJetHistograms() {
   dirs[1]->cd();
   
   // Set up Jet plots in this directory
-  
+  fWriteList = new TObjArray();
+
   // Strings used to reflect key jet settings
   char sChargedFull[2][15] = {"Charged","Full"};
 
@@ -188,37 +189,61 @@ void StJetInterface::BookJetHistograms() {
   std::snprintf(buffer_name, 100, "hBackgroundRho");
   std::snprintf(buffer_title,150, ";BG Estimate #rho [GeV/cA];Event count");
   fBgInfoHistograms[0]      = new TH1D(buffer_name,buffer_title, 100, 0, 100);
-  
+  fWriteList->AddLast(fBgInfoHistograms[0]);
+
   // Distribution of sigma (underlying event stdev pt / solid angle Area)
   std::snprintf(buffer_name, 100, "hBackgroundSigma");
   std::snprintf(buffer_title,150, ";BG Estimate #sigma [GeV/cA];Event count");
   fBgInfoHistograms[1]      = new TH1D(buffer_name,buffer_title, 25, 0, 50);
+  fWriteList->AddLast(fBgInfoHistograms[1]);
 
   // Distribution of jet constituent counts
   std::snprintf(buffer_name, 100, "h%sJetConstituents",sChargedFull[fClusterEMCalTowers]);
   std::snprintf(buffer_title,150, ";Constituent Multiplicity;%s jet count",sChargedFull[fClusterEMCalTowers]);
   fJetNConstituentsHist     = new TH1D(buffer_name,buffer_title, 20, 0, 20);
+  fWriteList->AddLast(fJetNConstituentsHist);
   
   // Raw jet pT distribution
   std::snprintf(buffer_name, 100, "h%sJetPtRaw",sChargedFull[fClusterEMCalTowers]);
   std::snprintf(buffer_title,150, ";Raw #it{p}_{T} [GeV/c];%s jet count",sChargedFull[fClusterEMCalTowers]);
   fJetPtHist[0]             = new TH1D(buffer_name,buffer_title, 150, 0, 150); 
+  fWriteList->AddLast(fJetPtHist[0]);
   
   // Rho*A corrected jet pT
   std::snprintf(buffer_name, 100, "h%sJetPtRhoA",sChargedFull[fClusterEMCalTowers]);
   std::snprintf(buffer_title,150, ";#rhoA Corrected jet #it{p}_{T} [GeV/c];%s jet count",sChargedFull[fClusterEMCalTowers]);
   fJetPtHist[1]             = new TH1D(buffer_name,buffer_title, 100, 0, 100); 
+  fWriteList->AddLast(fJetPtHist[1]);
   
   // Jet area from ghost clustering
   std::snprintf(buffer_name, 100, "h%sJetArea",sChargedFull[fClusterEMCalTowers]);
   std::snprintf(buffer_title,150, ";Jet Area [rad^{2}];%s jet count",sChargedFull[fClusterEMCalTowers]);
   fJetArea                  = new TH1D(buffer_name,buffer_title, 100, 0, TMath::Pi());
+  fWriteList->AddLast(fJetArea);
   
-  // 2D hist
+  // 2D hist of jet pT vs. Area for determining min area cut
+  std::snprintf(buffer_name, 100, "h%sJetPtArea",sChargedFull[fClusterEMCalTowers]);
+  std::snprintf(buffer_title,150, ";#rhoA Corrected jet $it{p}_{T} [GeV/c];Jet Area [rad^{2}];%s jet count",sChargedFull[fClusterEMCalTowers]);
+  fJetPtArea                = new TH2D(buffer_name,buffer_title, 100, 0, 100, 100, 0, TMath::Pi());
+  fWriteList->AddLast(fJetPtArea);
+  
+  // 2D hist for jet eta/phi
   std::snprintf(buffer_name, 100, "h%sJetEtaPhi",sChargedFull[fClusterEMCalTowers]);
-  std::snprintf(buffer_title,150, ";#eta [rad];#phi [rad];%s jet count",sChargedFull[fClusterEMCalTowers]);
-  fJetRapPhiHist            = new TH2D(buffer_name,buffer_title, 120, -1.1, 1.1, 100, -TMath::Pi(), TMath::Pi());
+  std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];%s jet count",sChargedFull[fClusterEMCalTowers]);
+  fJetPhiRapHist            = new TH2D(buffer_name,buffer_title, 100, 0, TMath::TwoPi(), 120, -1.1, 1.1);
+  fWriteList->AddLast(fJetPhiRapHist);
   
+  // Total energy in each EMCal tower before hadronic correction
+  std::snprintf(buffer_name, 100, "hEMCalRawEnergy");
+  std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];Total Raw EMCal energy");
+  fEMCalRawEnergy           = new TH2D(buffer_name, buffer_title, 240, 0, TMath::TwoPi(), 20, -1.0, 1.0);
+  fWriteList->AddLast(fEMCalRawEnergy);
+  
+  // Total energy in each EMCal tower after hadronic correction
+  std::snprintf(buffer_name, 100, "hEMCalHadCorrEnergy");
+  std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];Total Hadronic Corrected EMCal energy");
+  fEMCalHadCorrEnergy       = new TH2D(buffer_name, buffer_title, 240, 0, TMath::TwoPi(), 20, -1.0, 1.0);
+  fWriteList->AddLast(fEMCalHadCorrEnergy);
   // End of Jet plot construction
   
 
@@ -241,17 +266,12 @@ void StJetInterface::WriteJetHistograms() {
   outdir->cd();
 
   // Write TObjects to JetInfoPlots directory
-  for (int i = 0; i < 2; ++i) {
-    fBgInfoHistograms[i]->Write();
-    fJetPtHist[i]->Write();
+  TObjArrayIter it(fWriteList);
+  while (TNamed* data_obj = (TNamed*)it.Next()) {
+    data_obj->Write(data_obj->GetName(), TObject::kOverwrite);
   }
   
-  fJetNConstituentsHist->Write();
-  fJetRapPhiHist->Write();
-  fJetArea->Write();
   // return to base directory
-  
-  
   holddir->cd();
   std::cout << "Test debug, in StJetInterface::WriteJetHistograms." << std::endl;
   return;
@@ -470,13 +490,23 @@ int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
   
 
   // *------- Record Barrel EM Cal tower hits along with candidate energy to match to particles later
-  uint32_t nBEMC_hits = picoDst->numberOfBTowHits();
-  std::map<uint32_t, double> mapBEMC_index_energy;
-  if (fClusterEMCalTowers) for (uint32_t i_tower = 0; i_tower < nBEMC_hits; ++i_tower) {
+  //uint32_t nBEMC_hits = picoDst->numberOfBTowHits();
+  double mapBEMC_index_energy[4800] = { 0 }; // array of tower energies 
+  if (fClusterEMCalTowers) for (uint32_t i_tower = 0; i_tower < 4800; ++i_tower) {
     StPicoBTowHit* cTower = picoDst->btowHit(i_tower);
-
-    // Add {index, energy} to hash map
-    mapBEMC_index_energy.insert({i_tower, cTower->energy()});
+    
+    // Skip bad/hot towers
+    if (cTower->isBad()) continue;
+    
+    // Mark energy for this tower
+    mapBEMC_index_energy[i_tower] = cTower->energy();
+    
+    // Mark raw tower energy for QA plots
+    if (fCollectJetHistograms) {
+      double x = fEMCalRawEnergy->GetXaxis()->GetBinCenter(i_tower / 20 + 1);
+      double y = fEMCalRawEnergy->GetYaxis()->GetBinCenter(i_tower % 20 + 1);
+      fEMCalRawEnergy->Fill(x, y, cTower->energy());
+    }
   }// End of bTow selection
 
   
@@ -536,27 +566,34 @@ int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
   // Include hadronic-corrected BEMC towers in the clustering if desired
   if (fClusterEMCalTowers) {
     //StEmcPosition BEMC_interface();
-    for (std::map<uint32_t, double>::iterator it = mapBEMC_index_energy.begin();
-         it != mapBEMC_index_energy.end(); ++it) {
+    for (uint32_t i_tower = 0; i_tower < 4800; ++i_tower) {
       // Skip negative energy and/or bad towers
-      if (it->second < 0 || picoDst->btowHit(it->first)->isBad()) continue;
+      if (mapBEMC_index_energy[i_tower] <= 0.0) continue;
       
       // Add the tower to the list of stable objects for clustering
       // The mass for EMCal towers is nominally 0 for photons
       // but can be set as a class variable.
-      double pnorm = it->second; // Energy
+      double pnorm = mapBEMC_index_energy[i_tower]; // Energy
       if (fEMCalConstituentMass2 != 0.0) 
         pnorm = std::sqrt(TMath::Max(0.0, pnorm*pnorm - fEMCalConstituentMass2));
       
-      StThreeVectorF emcal_pos = fEmcPosition->getPosFromVertex(StThreeVectorF(pos_PV[0],pos_PV[1],pos_PV[2]), it->first); 
+      // Note that StEmcPosition for some reason expects towers indexed from 1 instead of 0.
+      StThreeVectorF emcal_pos = fEmcPosition->getPosFromVertex(StThreeVectorF(pos_PV[0],pos_PV[1],pos_PV[2]), i_tower + 1); 
       
       // Convert to FastJet PseudoJet and add to cluster list
-      double emcal_pos_norm = emcal_pos.mag() / pnorm;
-      fastjet::PseudoJet emcal_hit(emcal_pos[0] / emcal_pos_norm,
-                                   emcal_pos[1] / emcal_pos_norm,
-                                   emcal_pos[2] / emcal_pos_norm,
-			           it->second);
+      double emcal_pos_norm = emcal_pos.mag();
+      fastjet::PseudoJet emcal_hit(emcal_pos[0] * pnorm / emcal_pos_norm,
+                                   emcal_pos[1] * pnorm / emcal_pos_norm,
+                                   emcal_pos[2] * pnorm / emcal_pos_norm,
+			           mapBEMC_index_energy[i_tower]);
       stable_particles.push_back(emcal_hit);
+      
+      // Mark energy histograms for QA
+      if (fCollectJetHistograms) {
+        double x = fEMCalHadCorrEnergy->GetXaxis()->GetBinCenter(i_tower / 20 + 1);
+        double y = fEMCalHadCorrEnergy->GetYaxis()->GetBinCenter(i_tower % 20 + 1);
+        fEMCalHadCorrEnergy->Fill(x, y, mapBEMC_index_energy[i_tower]);
+      }
     }// End of map iterator on corrected BEMC towers
   }// End of check for EMCal clustering
 
@@ -608,9 +645,11 @@ int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
     // populate histograms
     if (fCollectJetHistograms) {
       fJetPtHist[1]->Fill(jet.pt());
-      fJetNConstituentsHist->Fill(jet_nconstituents);
-      fJetRapPhiHist->Fill(jet.pseudorapidity(), jet.phi());
       fJetArea->Fill(jet.area());
+      fJetPtArea->Fill(jet.pt(), jet.area());
+      
+      fJetNConstituentsHist->Fill(jet_nconstituents);
+      fJetPhiRapHist->Fill(jet.phi(), jet.pseudorapidity());
     }// End of hist fill
 
     // Tabulate any information for raw jets if desired

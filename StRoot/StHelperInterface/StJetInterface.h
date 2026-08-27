@@ -84,15 +84,22 @@ private:
   // Input data files
   StMuDst*                         	fMuDst; 					// Pointer to MuDST file to read
   StPicoDst*                        	fPicoDst;                          		// Pointer to PicoDST file to read
-  StEmcPosition*                        fEmcPosition;                                 // Class for getting certain BEMC info
+  StEmcPosition*                        fEmcPosition;                                   // Class for getting certain BEMC info
 
   // TObject pointers
+  TObjArray* fWriteList;
+  
+  // Background hists
   TH1D*                                 fBgInfoHistograms[2];                           // Histograms for BG rho and sigma
   // Jet histograms
   TH1D*                                 fJetNConstituentsHist;                          // Histograms for jet constituent count
   TH1D*					fJetPtHist[2];                                  // Histograms for jet pT, before/after subtraction
-  TH2D*                                 fJetRapPhiHist;                                 // Histogram for jet eta/phi position
+  TH2D*                                 fJetPhiRapHist;                                 // Histogram for jet eta/phi position
   TH1D*                                 fJetArea;                                       // Histograms for jet area
+  TH2D*                                 fJetPtArea;                                     // Jet pT vs. jet area for determination of area cut
+  // QA histograms
+  TH2D*                                 fEMCalRawEnergy;                                // Total energy in each EMCal tower before hadronic correction
+  TH2D*                                 fEMCalHadCorrEnergy;                            // Total energy in each EMCal tower after hadronic correction
 
   // *----------- END class variables with bitwise overwrite
   Char_t memory_zero_end[1];
