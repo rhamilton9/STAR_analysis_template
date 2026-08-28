@@ -61,6 +61,7 @@
 // StHelperInterface classes
 #include "StHelperInterface/StHelperInterface.h"
 
+// Misc C utility
 #include <sys/types.h>
 #include <sys/stat.h>
 
@@ -199,14 +200,22 @@ Int_t StTemplateMaker::Init() {
   // Pass global file pointers back to what they were before
   gFile = curFile;
   gDirectory = curDirectory;
+
+  // Add together all the unused physical constants in 
+  //    StRoot/StarClassLibrary/PhysicalConstants.h
+  // so that Helen doesn't laugh at me for having warnings in my compilation
+  double appeaseHelen = halfpi + pi2 + hbarc_squared + electron_charge + Bohr_radius + alpha_rcl2 + twopi_mc2_rcl2;
+  appeaseHelen = appeaseHelen / 2; // So that appeaseHelen is not itself unused
+  
   return kStOK;
 }// End of StTemplateMaker::Init
 
 
 
-// Initializer for an individual run
-// This is different from Init which runs only once at the start of running
-// This method runs at the start of each new run, and could be used to check for bad runs (TODO check that this works!)
+// Initializer for an individual run (called for any new run)
+// This is different from Init which runs only once at the start of data processing
+// This is where the code checks for bad runs in a relevant bad run list.
+// Other functionality could be added as desired.
 Int_t StTemplateMaker::InitRun(Int_t runnumber) {
   
   // Check for bad runs in bad run list
@@ -241,7 +250,7 @@ Int_t StTemplateMaker::InitRun(Int_t runnumber) {
 
 
 
-// Set bad run list file and stat directory
+// Set bad run list file and check that the file exists
 // Note that input should be an absolute directory!
 void StTemplateMaker::SetBadRunListFileName(TString name) { 
   // Stat file (check that it exists)

@@ -87,42 +87,21 @@ private:
   
   // Sample pointers
   TH1D*					fSampleHist;                                    // Sample histogram
-  TTree*                                fSampleTree;					// Sample tree
   
   // Histograms for Hot Tower QA
-  TH1D*                                 fRunEventCount;                                 // Keep track of the number of events in each run
   TH2D*                                 fEMCalRawEnergy;                                // Total energy in each EMCal tower with no cuts
   TH2D*                                 fEMCalPassEnergy;                               // Total energy in each EMCal tower after cuts
   std::vector<TH1D*>*                   fArrayTowerFireFrequency;                       // Array of frequencies for EMCal tower firing in each run
-  std::map<Int_t,Int_t>*                fEMCalRunHistMap;                               // Map to keep track of run #/histogram indexing
+  std::vector<int>*                     fEMCalRunHistMap;                               // Map to keep track of run number/histogram indexing
+  std::vector<int>*                     fRunEventCount;                                 // Keep track of the number of events in each run
+  TTree*                                fEventCountTree;                                // Sample tree
   
   // *--------------- TTree Hooks ::
   
   // *-- Run level
   
-  int bRun_id;                     	// Tree branch hook : run ID
-  
-  // *-- Event level
-  
-  int 		bEvent_id;              // Tree branch hook : Event ID
-  float 	bEvent_Vx;		// Tree branch hook : Event primary vertex x-coordinate
-  float 	bEvent_Vy; 		// Tree branch hook : Event primary vertex y-coordinate
-  float 	bEvent_Vr;		// Tree branch hook : Event primary vertex radial coordinate
-  float 	bEvent_Vz;		// Tree branch hook : Event primary vertex z-coordinate
-  float 	bEvent_Vxerr;		// Tree branch hook : Event primary vertex x error
-  float 	bEvent_Vyerr;		// Tree branch hook : Event primary vertex y error
-  float 	bEvent_Vrerr;		// Tree branch hook : Event primary vertex radial error
-  float 	bEvent_Vzerr;		// Tree branch hook : Event primary vertex z error
-  int           bEvent_vertexrank;      // Tree branch hook : Primary vertex rank
-  int 		bEvent_refmult;		// Tree branch hook : Event refmult     
-  int 		bEvent_tofmult;         // Tree branch hook : Event tofmult
-  
-  // Tes jet clustering
-  int bJet_nconstituents;
-  float bJet_pt;
-  float bJet_phi;
-  float bJet_eta;
-  float bJet_area;
+  int bRun_id;                          // Tree branch hook : run ID
+  int bRun_eventcount;                  // Tree branch hook : run event count
 
   // *----------- END class variables with bitwise overwrite
   Char_t memory_zero_end[1];
@@ -134,16 +113,17 @@ private:
   
   // Class behavior flags
   Bool_t fIsPicoAnalysis;
+  Bool_t fIsBadRun;
   Bool_t fCollectTrackHistograms;
   Bool_t fCollectPIDHistograms;
   Bool_t fCollectJetHistograms;
   Bool_t fCollectPVHistograms;
-  Bool_t fWriteDataTree;
   
   // Values for cuts and other operations
   double   fEMCalMinEnergyThreshold; // Threshold to consider EMCal towers for clustering into jets (in GeV)
 
   // Output data files/formatting
+  TString fBadRunListFileName;
   TString fOutputFileName;
   TFile* fOutputFile;
   
@@ -181,6 +161,7 @@ public:
   void SetCollectPVHistograms() 		{ fCollectPVHistograms = true; }
   void SetMECalMinEnergyThreshold(double min)   { fEMCalMinEnergyThreshold = min; } 
   void SetOutputFileName(TString name)          { fOutputFileName = name; }
+  virtual void SetBadRunListFileName(TString name);
 
   // Getters
   TFile* GetOutputFile() 			{ return fOutputFile; }

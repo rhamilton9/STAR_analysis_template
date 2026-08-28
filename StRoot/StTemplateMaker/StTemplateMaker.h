@@ -134,9 +134,9 @@ private:
   Bool_t fWriteDataTree;
   
   // Output data files/formatting
+  TString fBadRunListFileName;
   TString fOutputFileName;
   TFile* fOutputFile;
-  TString fBadRunListFileName;
   
   
   // Private class methods -- must be defined and can only be accessed within StTemplateMaker.cxx

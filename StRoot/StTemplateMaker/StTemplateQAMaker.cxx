@@ -64,6 +64,10 @@
 #include "fastjet/PseudoJet.hh"
 #include "fastjet/ClusterSequence.hh"
 
+// Misc C utility
+#include <sys/types.h>
+#include <sys/stat.h>
+
 // One can include local classes from other packages, so long as they are in the StRoot directory
 // Any code or external packages not implemented in StRoot (https://github.com/star-bnl/star-sw/tree/main/StRoot)
 // should be stored in the local StRoot directory, like this class which lives in [analysis_dir]/StRoot/StTemplateQAMaker
@@ -86,7 +90,6 @@ StTemplateQAMaker::StTemplateQAMaker(const char *name) : StMaker(name), // Inher
 	fCollectPIDHistograms(true),                  // Switch for collecting PID data histograms
 	fCollectJetHistograms(true),                  // Switch for collecting Jet data histograms
 	fCollectPVHistograms(true),                   // Switch for collecting primary vertex histograms
-	fWriteDataTree(true),                         // Switch for collecting data to TTree
         fEMCalMinEnergyThreshold(0.20),               // Threshold to consider EMCal towers for clustering into jets (in GeV)
 	fOutputFileName("output.root"),               // Name of output file where histograms are written
 	fOutputFile(nullptr) {                        // TFile pointer to output file
@@ -99,8 +102,9 @@ StTemplateQAMaker::StTemplateQAMaker(const char *name) : StMaker(name), // Inher
   
   std::cout << "attempting to initialize PID interface..." << std::endl;
 
-  // Set remaining pointers as NULL
+  // Set file names as defaults
   fOutputFile = NULL;
+  fBadRunListFileName = TString("");
 }// End StTemplateQAMaker::Constructor
 
 //----------------------------------------------------------------------------------------------------- Deconstructor
@@ -115,7 +119,19 @@ StTemplateQAMaker::~StTemplateQAMaker() {
   
   // ROOT objects
   SafeDelete(fSampleHist);
-  SafeDelete(fSampleTree);
+  SafeDelete(fEventCountTree);
+  SafeDelete(fEMCalRawEnergy);
+  SafeDelete(fEMCalPassEnergy);
+  
+  // Arrays
+  for (size_t i = 0; i < fArrayTowerFireFrequency->size(); ++i) {
+    SafeDelete(fArrayTowerFireFrequency->at(i));
+  }
+  fArrayTowerFireFrequency->clear();
+  
+  SafeDelete(fArrayTowerFireFrequency);
+  SafeDelete(fEMCalRunHistMap);
+  SafeDelete(fRunEventCount);
 }// End of StTemplateQAMaker::~StTemplateQAMaker
 
 
@@ -162,26 +178,19 @@ Int_t StTemplateQAMaker::Init() {
   fArrayTowerFireFrequency = new std::vector<TH1D*>();
   
   // Map to keep track of run #/histogram indexing
-  fEMCalRunHistMap = new std::map<Int_t,Int_t>();
+  fEMCalRunHistMap = new std::vector<int>();
   
   
   
   // Set up TTree for run/event information
   // Can be easily modified to include other desired information
-  if (fWriteDataTree) { 
-    // TTrees must be created after the TFile to store them in the correct directory.
-    fSampleTree = new TTree("sample_tree","sample_tree");
-    // Overall run/event info (may be repetitions if events have multiple D0 candidates)
-    //                 TREE BRANCH NAME           LOCAL ADDRESS           TREE BRANCH TYPE
-    fSampleTree->Branch("bRun_id",                &bRun_id,               "bRun_id/I");	                // Run : ID
-    fSampleTree->Branch("bEvent_id",              &bEvent_id,             "bEvent_id/I");               // Event : ID
-    fSampleTree->Branch("bEvent_Vz",              &bEvent_Vz,             "bEvent_Vz/F");               // Event : vertex z position
-    fSampleTree->Branch("bEvent_vertexrank",      &bEvent_vertexrank,     "bEvent_vertexrank/I");       // Event : vertex ranking (more positive is a better PV)
-    fSampleTree->Branch("bEvent_refmult",         &bEvent_refmult,        "bEvent_refmult/I");          // Event : Reference Multiplicity in eta [-0.5,0.5]
-    fSampleTree->Branch("bEvent_tofmult",         &bEvent_tofmult,        "bEvent_tofmult/I");          // Event : ToF Multiplicity
-    std::cout << "StTemplateQAMaker:INFO  - Data TTree initialized." << std::endl;
-
-  }
+  // TTrees must be created after the TFile to store them in the correct directory.
+  fEventCountTree = new TTree("sample_tree","sample_tree");
+  // Overall run/event info (may be repetitions if events have multiple D0 candidates)
+  //                 TREE BRANCH NAME           LOCAL ADDRESS           TREE BRANCH TYPE
+  fEventCountTree->Branch("bRun_id",                &bRun_id,               "bRun_id/I");	                // Run : ID
+  fEventCountTree->Branch("bRun_eventcount",        &bRun_eventcount,       "bRun_eventcount/I");         // Run : Total events processed
+  std::cout << "StTemplateQAMaker:INFO  - Event count TTree initialized." << std::endl;
   
   // Initialize TObjects that should always be initialized
   
@@ -192,6 +201,12 @@ Int_t StTemplateQAMaker::Init() {
   std::cout << "StTemplateQAMaker:INFO  - Initialization successful. " << endl;
   std::cout << "==============================End of StTemplateQAMaker::Init()=============================" << std::endl;
 
+  // Add together all the unused physical constants in 
+  //    StRoot/StarClassLibrary/PhysicalConstants.h
+  // so that Helen doesn't laugh at me for having warnings in my compilation
+  double appeaseHelen = halfpi + pi2 + hbarc_squared + electron_charge + Bohr_radius + alpha_rcl2 + twopi_mc2_rcl2;
+  appeaseHelen = appeaseHelen / 2; // So that appeaseHelen is not itself unused
+  
   // Pass global file pointers back to what they were before
   gFile = curFile;
   gDirectory = curDirectory;
@@ -200,16 +215,63 @@ Int_t StTemplateQAMaker::Init() {
 
 
 
-// Initializer for an individual run
-// This is different from Init which runs only once at the start of running
-// This method runs at the start of each new run, and could be used to check for bad runs (TODO check that this works!)
-Int_t StTemplateQAMaker::InitRun(Int_t runumber) {
-  // Just pass onto StMaker, 
-  // could in principle add other functionality
-  return StMaker::InitRun(runumber);
+// Initializer for an individual run (called for any new run)
+// This is different from Init which runs only once at the start of data processing
+// This is where the code checks for bad runs in a relevant bad run list.
+// Other functionality could be added as desired.
+Int_t StTemplateQAMaker::InitRun(Int_t runnumber) {
+  
+  // Check for bad runs in bad run list
+  if (fBadRunListFileName.CompareTo("") == 0) {
+    std::cout << "\033[33mWarning\033[39m in <StTemplateQAMaker::InitRun>: Bad run list has not been set!" << std::endl;
+  } else {
+    fIsBadRun = false;
+    std::ifstream badrunfile(fBadRunListFileName.Data());
+    std::string line;
+    while (std::getline(badrunfile, line)) {
+      if (line.size() < 5 || line[0] == '#') continue;
+      
+      // Handle both comma deliniated and '\n' delineated lists
+      std::stringstream linestream(line);
+      std::string entry;
+      while (std::getline(linestream,entry,',')) {
+        if (runnumber == std::stoi(line)) {
+          fIsBadRun = true;
+          std::cout << "Skipping bad run :: \033[35m" << runnumber << "\033[39m" << std::endl;
+          break;
+        }
+
+	if (fIsBadRun) break;
+      }
+    }
+  }// End of check for bad run list
+  
+  
+  // Pass onto StMaker for remaining checks
+  return StMaker::InitRun(runnumber);
 }// End StTemplateQAMaker::InitRun
 
 
+
+// Set bad run list file and check that the file exists
+// Note that input should be an absolute directory!
+void StTemplateQAMaker::SetBadRunListFileName(TString name) { 
+  // Stat file (check that it exists)
+  struct stat metadata;
+  if (stat(name.Data(), &metadata) != 0) {
+    std::cout << "\033[31mError\033[39m in <StTemplateQAMaker::SetBadRunListFileName>: File does not exist!" << std::endl;
+    return;
+  }
+  
+  // Check that the file is an absolute directory
+  if (name[0] != '/') {
+    std::cout << "\033[33mWarning\033[39m in <StTemplateQAMaker::SetBadRunListFileName>: Input file is not an absolute path!";
+    std::cout << "This file will not work for submitted jobs. Please set an absolute path /[dirs]/[badrunfile]" << std::endl;
+  }
+  
+  // The file exists and can be set
+  fBadRunListFileName = name; 
+}// End of StTemplateQAMaker::SetBadRunListFileName()
 
 
 
@@ -295,6 +357,10 @@ void StTemplateQAMaker::PrintMem(const Char_t *opt) {
 // The main analysis loop
 // This runs for every event
 Int_t StTemplateQAMaker::Make() {  
+  
+  // Skip bad runs set in InitRun
+  if (fIsBadRun) return kStOk;
+
   // Set up pointers to current event in the DSTs
   if (fIsPicoAnalysis) {// PicoDST
     fPicoDst = StPicoDst::instance();
@@ -311,11 +377,29 @@ Int_t StTemplateQAMaker::Make() {
   fSampleHist->FillRandom("gaus", 1);
   
   
-  // Find the relevant frequency plot for this run
-  
-  
-  
   if (fIsPicoAnalysis) { //PicoDST
+    StPicoEvent* pico_event = fPicoDst->event();  
+    
+    // Find the relevant frequency plot for this run
+    size_t local_index_run_number = fEMCalRunHistMap->size();
+    for (size_t i = 0; i < fEMCalRunHistMap->size(); ++i) {
+      if (fEMCalRunHistMap->at(i) == pico_event->runId()) {
+        local_index_run_number = i;
+        ++fRunEventCount->at(i);
+      }
+    }// End of run number finding
+    
+    // Append new histogram if this run does not currently exist
+    if (local_index_run_number == fEMCalRunHistMap->size()) {
+      fEMCalRunHistMap->push_back(pico_event->runId());
+      fRunEventCount->push_back(1);
+    
+      char buffer_name[100];
+      char buffer_title[150];
+      std::snprintf(buffer_name, 100, "hTowerFireFreqRun%i",pico_event->runId());
+      std::snprintf(buffer_title,150, ";Tower index [1-4800];Fire frequency (threshold %.3f)",fEMCalMinEnergyThreshold);
+      fArrayTowerFireFrequency->push_back(new TH1D(buffer_name,buffer_title,4800,1,4801));
+    }
     
     // Gather data on EMCal tower hits to find hot towers
     for (uint32_t i_tower = 0; i_tower < 4800; ++i_tower) {
@@ -334,7 +418,7 @@ Int_t StTemplateQAMaker::Make() {
       
       // Mark as a fire for this tower
       fEMCalPassEnergy->Fill(x, y, cTower->energy());
-      // TDOD 1d hist of frequency
+      fArrayTowerFireFrequency->at(local_index_run_number)->Fill(i_tower);
     }// End of bTow selection
     
     
@@ -365,8 +449,32 @@ Int_t StTemplateQAMaker::Finish() {
     data_obj->Write(data_obj->GetName(), TObject::kOverwrite);
   }
   
-  // Write tree if specified
-  if(fWriteDataTree) fSampleTree->Write();
+  // Make directory for run differential data
+  if ( !fOutputFile->GetDirectory("ByRun") ) fOutputFile->mkdir("ByRun");
+  TDirectory* outdir = fOutputFile->GetDirectory("ByRun"); 
+  assert(outdir);
+  outdir->cd();
+
+  // Loop over run ids processed in this dataset
+  for (size_t i = 0; i < fEMCalRunHistMap->size(); ++i) {
+    // Write each data frequency plot to its own directory
+    char run_id_str[20];
+    snprintf(run_id_str,20,"%i",fEMCalRunHistMap->at(i));
+    outdir->mkdir(run_id_str);
+    TDirectory* rundiff_dir = outdir->GetDirectory(run_id_str);
+    rundiff_dir->cd();
+
+    fArrayTowerFireFrequency->at(i)->Write();
+    outdir->cd();
+    
+    // Record dat afrom trees
+    bRun_id = fEMCalRunHistMap->at(i);
+    bRun_eventcount = fRunEventCount->at(i);
+    fEventCountTree->Fill();
+  }// End of run ID loop
+  
+  // Write tree with data from arrays
+  fEventCountTree->Write();
   
   // Close the file and return
   fOutputFile->Close();
