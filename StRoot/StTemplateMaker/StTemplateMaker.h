@@ -126,6 +126,7 @@ private:
   
   // Class behavior flags
   Bool_t fIsPicoAnalysis;
+  Bool_t fIsBadRun;
   Bool_t fCollectTrackHistograms;
   Bool_t fCollectPIDHistograms;
   Bool_t fCollectJetHistograms;
@@ -135,6 +136,7 @@ private:
   // Output data files/formatting
   TString fOutputFileName;
   TFile* fOutputFile;
+  TString fBadRunListFileName;
   
   
   // Private class methods -- must be defined and can only be accessed within StTemplateMaker.cxx
@@ -171,6 +173,7 @@ public:
   void SetCollectJetHistograms() 		{ fCollectJetHistograms = true; }
   void SetCollectPVHistograms() 		{ fCollectPVHistograms = true; }
   void SetOutputFileName(TString name)          { fOutputFileName = name; }
+  virtual void SetBadRunListFileName(TString name);
 
   // Getters
   TFile* GetOutputFile() 			{ return fOutputFile; }

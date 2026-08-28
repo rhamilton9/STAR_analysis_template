@@ -21,8 +21,8 @@
 // ------------------------------------------------------------------------
 
 // Compiler flags to avoid recompiling/redefining the classes
-#ifndef STAR_StJetInterface
-#define STAR_StJetInterface
+#ifndef STAR_StJetInterface_h
+#define STAR_StJetInterface_h
 
 #ifdef HLTCA_STANDALONE
 #include "RootTypesDef.h"
@@ -92,9 +92,10 @@ private:
   // Background hists
   TH1D*                                 fBgInfoHistograms[2];                           // Histograms for BG rho and sigma
   // Jet histograms
-  TH1D*                                 fJetNConstituentsHist;                          // Histograms for jet constituent count
+  TH1D*                                 fJetNConstituentsHist[2];                       // Histograms for jet constituent count
   TH1D*					fJetPtHist[2];                                  // Histograms for jet pT, before/after subtraction
   TH2D*                                 fJetPhiRapHist;                                 // Histogram for jet eta/phi position
+  TH2D*                                 fJetConstitPhiRapHist;                          // Histogram for jet constituent eta/phi position
   TH1D*                                 fJetArea;                                       // Histograms for jet area
   TH2D*                                 fJetPtArea;                                     // Jet pT vs. jet area for determination of area cut
   // QA histograms
@@ -116,6 +117,7 @@ private:
   double   fGhostArea;               // Area of ghosts in the active grid
   double   fHadCorrCoeff;            // Fraction of charged track energy to subtract from EMCal towers
   double   fEMCalConstituentMass2;   // Value of mass in GeV (squared for efficiency) to use for 4-vector of EMCal tower
+  double   fEMCalMinEnergyThreshold; // Threshold to consider EMCal towers for clustering into jets (in GeV)
 
   // Class behavior flags
   Bool_t   fCollectJetHistograms;    // Control whether the code writes summary histograms
@@ -161,6 +163,7 @@ public:
   void SetClusterEMCalTowers(bool emc)          { fClusterEMCalTowers = emc; }
   void SetJetMinPt(double minpt)                { fJetMinPt = minpt; };
   void SetBTowConstituentMass(double mass)      { fEMCalConstituentMass2 = mass*mass; }
+  void SetMECalMinEnergyThreshold(double min)   { fEMCalMinEnergyThreshold = min; } 
   void SetCollectJetHistograms(bool fHist)      { fCollectJetHistograms = fHist; }
   void SetOutputFile(TFile* newfile)            { fOutputFile = newfile; }
 

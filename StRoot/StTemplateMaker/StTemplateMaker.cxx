@@ -61,15 +61,14 @@
 // StHelperInterface classes
 #include "StHelperInterface/StHelperInterface.h"
 
+#include <sys/types.h>
+#include <sys/stat.h>
+
 // One can include local classes from other packages, so long as they are in the StRoot directory
 // Any code or external packages not implemented in StRoot (https://github.com/star-bnl/star-sw/tree/main/StRoot)
 // should be stored in the local StRoot directory, like this class which lives in [analysis_dir]/StRoot/StTemplateMaker
-/*const double PION_MASS = 0.13957039;
 
-const bool ghost_grid_area = false; // Compute A for rho * A subtraction
-const double ghost_pt = 1e-100;
-const int nGhost_rap = 100;
-const int nGhost_phi = 314;8*/
+
 
 #define TEMP_JET_CLUSTER
 const float jet_radius = 0.4;      // Radians
@@ -90,6 +89,7 @@ StTemplateMaker::StTemplateMaker(const char *name) : StMaker(name), // Inheritan
 //      Defining these variables here declares them available as external objects to other methods in this file
 //      that live outside the class body
 	fIsPicoAnalysis(true),                        // Flag for input data format (PicoDST, MuDST) 
+        fIsBadRun(false),                             // Flag to skip bad runs
 	fCollectTrackHistograms(true),                // Switch for collecting track data histograms
 	fCollectPIDHistograms(true),                  // Switch for collecting PID data histograms
 	fCollectJetHistograms(true),                  // Switch for collecting Jet data histograms
@@ -112,6 +112,7 @@ StTemplateMaker::StTemplateMaker(const char *name) : StMaker(name), // Inheritan
   
   // Set remaining pointers as NULL
   fOutputFile = NULL;
+  fBadRunListFileName = TString("");
 }// End StTemplateMaker::Constructor
 
 //----------------------------------------------------------------------------------------------------- Deconstructor
@@ -206,11 +207,59 @@ Int_t StTemplateMaker::Init() {
 // Initializer for an individual run
 // This is different from Init which runs only once at the start of running
 // This method runs at the start of each new run, and could be used to check for bad runs (TODO check that this works!)
-Int_t StTemplateMaker::InitRun(Int_t runumber) {
-  // Just pass onto StMaker, 
-  // could in principle add other functionality
-  return StMaker::InitRun(runumber);
+Int_t StTemplateMaker::InitRun(Int_t runnumber) {
+  
+  // Check for bad runs in bad run list
+  if (fBadRunListFileName.CompareTo("") == 0) {
+    std::cout << "\033[33mWarning\033[39m in <StTemplateMaker::InitRun>: Bad run list has not been set!" << std::endl;
+  } else {
+    fIsBadRun = false;
+    std::ifstream badrunfile(fBadRunListFileName.Data());
+    std::string line;
+    while (std::getline(badrunfile, line)) {
+      if (line.size() < 5 || line[0] == '#') continue;
+      
+      // Handle both comma deliniated and '\n' delineated lists
+      std::stringstream linestream(line);
+      std::string entry;
+      while (std::getline(linestream,entry,',')) {
+        if (runnumber == std::stoi(line)) {
+          fIsBadRun = true;
+          std::cout << "Skipping bad run :: \033[35m" << runnumber << "\033[39m" << std::endl;
+          break;
+        }
+
+	if (fIsBadRun) break;
+      }
+    }
+  }// End of check for bad run list
+  
+  
+  // Pass onto StMaker for remaining checks
+  return StMaker::InitRun(runnumber);
 }// End StTemplateMaker::InitRun
+
+
+
+// Set bad run list file and stat directory
+// Note that input should be an absolute directory!
+void StTemplateMaker::SetBadRunListFileName(TString name) { 
+  // Stat file (check that it exists)
+  struct stat metadata;
+  if (stat(name.Data(), &metadata) != 0) {
+    std::cout << "\033[31mError\033[39m in <StTemplateMaker::SetBadRunListFileName>: File does not exist!" << std::endl;
+    return;
+  }
+  
+  // Check that the file is an absolute directory
+  if (name[0] != '/') {
+    std::cout << "\033[33mWarning\033[39m in <StTemplateMaker::SetBadRunListFileName>: Input file is not an absolute path!";
+    std::cout << "This file will not work for submitted jobs. Please set an absolute path /[dirs]/[badrunfile]" << std::endl;
+  }
+  
+  // The file exists and can be set
+  fBadRunListFileName = name; 
+}// End of StTemplateMaker::SetBadRunListFileName()
 
 
 
@@ -302,6 +351,10 @@ void StTemplateMaker::PrintMem(const Char_t *opt) {
 // The main analysis loop
 // This runs for every event
 Int_t StTemplateMaker::Make() {  
+  
+  // Skip bad runs set in InitRun
+  if (fIsBadRun) return kStOk;
+
   // Set up pointers to current event in the DSTs
   if (fIsPicoAnalysis) {// PicoDST
     fPicoDst = StPicoDst::instance();
