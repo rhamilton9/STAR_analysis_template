@@ -100,7 +100,6 @@ StTemplateQAMaker::StTemplateQAMaker(const char *name) : StMaker(name), // Inher
   // In principle this is in std namespace but current rcf has GNU implementation instead
   memset(memory_zero_begin, 0, memory_zero_end - memory_zero_begin + 1);
   
-  std::cout << "attempting to initialize PID interface..." << std::endl;
 
   // Set file names as defaults
   fOutputFile = NULL;
@@ -177,9 +176,11 @@ Int_t StTemplateQAMaker::Init() {
   // Array of frequencies for EMCal tower firing in each run
   fArrayTowerFireFrequency = new std::vector<TH1D*>();
   
-  // Map to keep track of run #/histogram indexing
+  // Map to keep track of run #/histogram indexingi
   fEMCalRunHistMap = new std::vector<int>();
+  fRunEventCount = new std::vector<int>();
   
+  std::cout << "\033[37mInitialized vectors!!\033[39m" << std::endl;
   
   
   // Set up TTree for run/event information
@@ -449,6 +450,9 @@ Int_t StTemplateQAMaker::Finish() {
     data_obj->Write(data_obj->GetName(), TObject::kOverwrite);
   }
   
+  // Write tree with data from arrays
+  fEventCountTree->Write();
+  
   // Make directory for run differential data
   if ( !fOutputFile->GetDirectory("ByRun") ) fOutputFile->mkdir("ByRun");
   TDirectory* outdir = fOutputFile->GetDirectory("ByRun"); 
@@ -472,9 +476,6 @@ Int_t StTemplateQAMaker::Finish() {
     bRun_eventcount = fRunEventCount->at(i);
     fEventCountTree->Fill();
   }// End of run ID loop
-  
-  // Write tree with data from arrays
-  fEventCountTree->Write();
   
   // Close the file and return
   fOutputFile->Close();

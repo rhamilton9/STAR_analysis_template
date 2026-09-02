@@ -108,7 +108,7 @@ void TemplateAnalysis(Long64_t N = 0,
   templateAnalysisMaker->SetCollectJetHistograms();
 
   // Set bad run list file
-  templateAnalysisMaker->SetBadRunListFileName("/star/u/rjh78/STAR_analysis_template/badrunlists/isobar2018_CME_badrunlist.txt");
+  templateAnalysisMaker->SetBadRunListFileName("/star/u/rjh78/STAR_analysis_template/badrunlists/isobar2018_badrunlist_CME.txt");
   
   // Specialized settings for PicoDST, MuDST
   if(isPico) {

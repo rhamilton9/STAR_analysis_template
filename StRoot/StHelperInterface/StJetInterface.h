@@ -1,22 +1,15 @@
 // ------------------------------------------------------------------------
 //
-// Template Star StMaker class 
-// Made by R. Hamilton Jul. 27, 2026 by studing other codes including:
-//   * StKFParticleMaker by Yuri Fisyak, Maksym Zyzak, (others?)
-//   * https://github.com/joelmazer/star-jetframework/blob/master/StJet.cxx
+// STAR Jet clustering helper class 
+// Made by R. Hamilton Aug. 19, 2026 by studing other codes including:
+//   * StKFParticleInterface by Yuri Fisyak, Maksym Zyzak, (others?)
+//   * This code uses FastJet extensively: https://www.fastjet.fr
 // No GenAI tools were used in the making of this file!
 //
 // Changelog: 
-//   - Aug. 04, 2026 : Template maker class completed
-// 
-// ------------------------------------------------------------------------
-// 
-// To create a new class using this template it is easiest to use
-// terminal commands to replace all instances of StJetInterface with 
-// the desired new class name. For convenience this is implemented in the 
-// local bash script in the base directory for the template analysis,
-//
-// 	../../changeTemplateName.sh
+//   - Aug. 20, 2026 : Created StJetInterface class for jet reco handling
+//   - Aug. 21, 2026 : Added rho*A subtraction
+//   - Aug. 28, 2026 : Added hadronic correction
 // 
 // ------------------------------------------------------------------------
 
@@ -55,6 +48,7 @@ class StRefMultCorr;
 // Static variables used elsewhere in the class 
 const double PION_MASS = 0.13957039;
 
+// temp for jet clustering checks
 const bool ghost_grid_area = false; // Compute A for rho * A subtraction
 const double ghost_pt = 1e-100;
 const int nGhost_rap = 100;
@@ -128,10 +122,6 @@ private:
   // Output data files/formatting
   TFile*   fOutputFile;
   
-  // Private class methods -- must be defined and can only be accessed within StJetInterface.cxx
-  void TemplateHelper();
-  
-
 public: 
   // Public class variables
   

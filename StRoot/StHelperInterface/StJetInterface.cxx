@@ -1,10 +1,15 @@
 // ------------------------------------------------------------------------
 //
-// Simple STAR Jet Interfacer class 
-// Made by R. Hamilton Aug. 19, 2026
+// STAR Jet clustering helper class 
+// Made by R. Hamilton Aug. 19, 2026 by studing other codes including:
+//   * StKFParticleInterface by Yuri Fisyak, Maksym Zyzak, (others?)
+//   * This code uses FastJet extensively: https://www.fastjet.fr
 // No GenAI tools were used in the making of this file!
 //
 // Changelog: 
+//   - Aug. 20, 2026 : Created StJetInterface class for jet reco handling
+//   - Aug. 21, 2026 : Added rho*A subtraction
+//   - Aug. 28, 2026 : Added hadronic correction
 // 
 // ------------------------------------------------------------------------
 
@@ -645,7 +650,7 @@ int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
                                           gBgJetDefinition, 
 			                  fastjet::AreaDefinition(fastjet::active_area_explicit_ghosts,        
 				                                  fastjet::GhostedAreaSpec(fMaxRapidity, 1, fGhostArea)));
-  fastjet::JetMedianBackgroundEstimator bg_estimator(fastjet::SelectorAbsRapMax(fMaxRapidity),
+  fastjet::JetMedianBackgroundEstimator bg_estimator(fastjet::SelectorAbsEtaMax(fMaxRapidity),
                                                      cluster_bg);
   
   // Tabulate BG results
@@ -702,23 +707,6 @@ int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
   
   return 0;
 }// End of StJetInterface::ClusterPicoJets
-
-//----------------------------------------------------------------------------------------------------- Class Helper Methods
-// Note that the methods here should be definitions of the virtual/forward declared methods
-// which are included in the class definition StJetInterface.h. They can be public or
-// private methods; Public methods are accessible to other files while private ones 
-// can be passed only between methods internal to the class (i.e. other methods in this file)
-
-
-// A sample helper method
-// Note that the method should be declared virtually in the
-// header file, where the class implementation is defined!
-// 
-// This method is "private"
-void StJetInterface::TemplateHelper(/* inputs to the helper function */) {
-  // Insert functionality here
-  return;
-}// End of StJetInterface::TemplateHelper
 
 
 

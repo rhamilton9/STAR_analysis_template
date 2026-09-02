@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!DOCTYPE note [
+  <!ENTITY finaldir "/star/u/rjh78/STAR_analysis_template/sched"> <!-- home dir. ok for small files -->
+]>
+
+
+<!-- Job multithreading parameters:
+  -> filesPerHour: A rough estimate of how many files can be processed in an hour, differs for PicoDST and MuDST
+  -> maxFilesPerProcess: How many files for each thread to process.
+  -> fielListSyntax: Modules to load for root classes
+  -> simulateSubmission: verify submission is formatted correctly but do not send it
+       This also produces a .session.xml file that can be used to submit the job. 
+       For non-standard libraries like KFParticle submitting this .session.xml file 
+       will work when the direct submit (i.e. with no simulate) does not! Run:
+           star-submit -r 0 [JOBID].session.xml 
+ Update 4/20/2026:
+    The singularity submission environment necessary to run jobs on the new Alma9 system do not seem to allow resubmitting jobs (or at least not in this way).
+    Therefore, one should keep {simulateSubmission="false"} to run jobs with the new system. Check that jobs work with a small data sample!!
+ 
+ -->
+<job filesPerHour="200" maxFilesPerProcess="200" fileListSyntax="xrootd" simulateSubmission="false">
+
+  <!-- label the singularity environment in which to execute the code -->
+  <shell>singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif</shell>
+  
+  <!-- files for std::cout and std::cerr -->
+  <stdout URL="file:./log/schedQA$JOBID.out" />
+  <stderr URL="file:./log/schedQA$JOBID.err" />
+
+
+  <!-- Label Subdirectories -->
+  <Generator>
+    <Location>/star/u/rjh78/STAR_analysis_template/sched/report/</Location>
+    <ScriptLocation>/star/u/rjh78/STAR_analysis_template/sched/csh/</ScriptLocation>
+    <ListLocation>/star/u/rjh78/STAR_analysis_template/sched/list/</ListLocation>
+  </Generator>
+  
+  <!-- bash commands to run -->
+  <command>
+    echo "Running dataset QA..."
+    
+    source setDEV2.csh
+    
+    echo "available files :: "
+    ls -lhrt
+    root4star -l -b -q &apos;TemplateQA.cxx(0, &quot;&apos;$FILELIST&apos;&quot;, &quot;template_QA.root&quot;)&apos; &gt;&amp; log_QA_${JOBID}.log
+    
+    echo "files after run :: "
+    ls -lhrt
+    mv template_QA.root ${JOBID}_QA.root
+  </command>
+  
+  <!-- GetFileList to find files in storage. Modify here to change dataset and sample size! -->
+  
+  <!-- AuAu 200GeV 2016 -->
+  <!--input URL="catalog:star.bnl.gov?trgsetupname=AuAu_200_production_2016,filetype=daq_reco_PicoDst,production=P16ij,storage!=hpss" nFiles="10" preferStorage="local"/-->
+  
+  <!-- pp 200 GeV 2012 -->
+  <!--input URL="catalog:star.bnl.gov?trgsetupname=pp200_production_2012,filetype=daq_reco_PicoDst,production=P12id,storage!=hpss" nFiles="all" preferStorage="local"/-->
+   
+  <!-- isobar 200 GeV 2018 -->
+  <input URL="catalog:star.bnl.gov?trgsetupname=production_isobar_2018,filetype=daq_reco_PicoDst,production=P22ia,storage!=hpss" nFiles="all" preferStorage="local"/>
+  
+  <!-- Output directories to move completed files from scratch, 
+       where they will be deleted when the job completes and lost if not copied. -->
+  <output fromScratch="*_QA.root" toURL="file:&finaldir;/out_smallfiles/" />
+  <output fromScratch="*.log" toURL="file:&finaldir;/log/" />
+  
+  
+  <!-- Files to copy from home directory -->
+  <SandBox installer="ZIP">
+    <Package name="Package_QA">
+      <File>file:/star/u/rjh78/STAR_analysis_template/.sl73_x8664_gcc485</File>
+      <File>file:/star/u/rjh78/STAR_analysis_template/TemplateQA.cxx</File>
+      <File>file:/star/u/rjh78/STAR_analysis_template/setDEV2.csh</File>
+      <File>file:/star/u/rjh78/STAR_analysis_template/lMuDst.C</File>
+    </Package>
+  </SandBox>
+</job>
+
+
+
+
