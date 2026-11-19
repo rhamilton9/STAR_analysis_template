@@ -535,6 +535,7 @@ int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
     
     // Mark raw tower energy for QA plots
     if (fCollectJetHistograms) {
+      // TODO I think this is not the right mapping
       double x = fEMCalRawEnergy->GetXaxis()->GetBinCenter(i_tower / 20 + 1);
       double y = fEMCalRawEnergy->GetYaxis()->GetBinCenter(i_tower % 20 + 1);
       fEMCalRawEnergy->Fill(x, y, cTower->energy());
@@ -619,13 +620,14 @@ int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
       // Note that StEmcPosition for some reason expects towers indexed from 1 instead of 0.
       StThreeVectorF emcal_pos = fEmcPosition->getPosFromVertex(StThreeVectorF(pos_PV[0],pos_PV[1],pos_PV[2]), i_tower + 1); 
       
-      // Convert to FastJet PseudoJet and add to cluster list
+      // Convert to FastJet PseudoJet 4-vector and add to cluster list
       double emcal_pos_norm = emcal_pos.mag();
       fastjet::PseudoJet emcal_hit(emcal_pos[0] * pnorm / emcal_pos_norm,
                                    emcal_pos[1] * pnorm / emcal_pos_norm,
                                    emcal_pos[2] * pnorm / emcal_pos_norm,
 			           mapBEMC_index_energy[i_tower]);
       emcal_hit.set_user_info(new LocalInfo(false)); // Flag EMCal hits as uncharged unknown PID
+      // TODO dynamic memory allocation here -- memory leak?
       stable_particles.push_back(emcal_hit);
       
       // Mark energy histograms for QA

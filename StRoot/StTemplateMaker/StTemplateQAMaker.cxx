@@ -51,7 +51,6 @@
 #include "StPicoEvent/StPicoBEmcPidTraits.h"
 #include "StPicoEvent/StPicoBTowHit.h"
 
-
 // MuDST classes
 #include "StMuDSTMaker/COMMON/StMuDst.h"
 #include "StMuDSTMaker/COMMON/StMuTrack.h"
@@ -59,6 +58,10 @@
 // StRefMult classes
 #include "StRefMultCorr/StRefMultCorr.h"
 #include "StRefMultCorr/CentralityMaker.h"
+
+// Misc STAR classes
+#include "StDetectorDbMaker/St_bemcMapC.h"
+#include "StEmcUtil/projection/StEmcPosition.h"
 
 // FastJet classes
 #include "fastjet/PseudoJet.hh"
@@ -90,6 +93,8 @@ StTemplateQAMaker::StTemplateQAMaker(const char *name) : StMaker(name), // Inher
 	fCollectPIDHistograms(true),                  // Switch for collecting PID data histograms
 	fCollectJetHistograms(true),                  // Switch for collecting Jet data histograms
 	fCollectPVHistograms(true),                   // Switch for collecting primary vertex histograms
+        fVertexZcutMin(-200),                         // Z vertex cut minimum (in cm)
+        fVertexZcutMax(200),                          // Z vertex cut maximum (in cm)
         fEMCalMinEnergyThreshold(0.20),               // Threshold to consider EMCal towers for clustering into jets (in GeV)
 	fOutputFileName("output.root"),               // Name of output file where histograms are written
 	fOutputFile(nullptr) {                        // TFile pointer to output file
@@ -117,18 +122,26 @@ StTemplateQAMaker::~StTemplateQAMaker() {
   SafeDelete(fOutputFile);
   
   // ROOT objects
-  SafeDelete(fSampleHist);
+  SafeDelete(fEventHist);
   SafeDelete(fEventCountTree);
   SafeDelete(fEMCalRawEnergy);
-  SafeDelete(fEMCalPassEnergy);
+  SafeDelete(fEMCalPassEnergyF);
+  SafeDelete(fEMCalPassEnergyT);
   
   // Arrays
   for (size_t i = 0; i < fArrayTowerFireFrequency->size(); ++i) {
     SafeDelete(fArrayTowerFireFrequency->at(i));
+    SafeDelete(fArrayTowerFireEnergyF->at(i));
+    SafeDelete(fArrayTowerFireEnergyT->at(i));
   }
+
   fArrayTowerFireFrequency->clear();
+  fArrayTowerFireEnergyF->clear();
+  fArrayTowerFireEnergyT->clear();
   
   SafeDelete(fArrayTowerFireFrequency);
+  SafeDelete(fArrayTowerFireEnergyF);
+  SafeDelete(fArrayTowerFireEnergyT);
   SafeDelete(fEMCalRunHistMap);
   SafeDelete(fRunEventCount);
 }// End of StTemplateQAMaker::~StTemplateQAMaker
@@ -155,34 +168,98 @@ Int_t StTemplateQAMaker::Init() {
   char buffer_name[100];
   char buffer_title[150];
   
-  // Sample histogram
-  std::snprintf(buffer_name, 100, "hSample");
-  std::snprintf(buffer_title,150, "SampleHist;x;Counts");
-  fSampleHist = new TH1D(buffer_name,buffer_title,50,-5.0,5.0);
-  fWriteList->AddLast(fSampleHist);
+  // Histogram for recording event counts
+  std::snprintf(buffer_name, 100, "hEventCount");
+  std::snprintf(buffer_title,150, ";Cut Level;Events");
+  fEventHist = new TH1D(buffer_name,buffer_title,5,0,5);
+  fWriteList->AddLast(fEventHist);
+  
+  fEventHist->GetXaxis()->SetBinLabel(1, "All events");
+  fEventHist->GetXaxis()->SetBinLabel(2, "VPDMB");
+  fEventHist->GetXaxis()->SetBinLabel(3, ">1 Tower Fire");
+  
+  // Histogram for keeping record of the number of fires in each tower
+  std::snprintf(buffer_name, 100, "hTowerFireCount");
+  std::snprintf(buffer_title,150, ";Tower Index;Fires over Threshold");
+  fTowerFireCount = new TH1D(buffer_name,buffer_title,4800,0,4800);
+  fWriteList->AddLast(fTowerFireCount);
+  
+  
+  // Histogram of PV z position
+  std::snprintf(buffer_name, 100, "hVertexZHist");
+  std::snprintf(buffer_title,150, ";PV V_{z} [cm];Event count");
+  fVertexZHist   = new TH1D(buffer_name,buffer_title,200,-50,50);
+  fWriteList->AddLast(fVertexZHist);
 
-  // Total energy in each EMCal tower before hadronic correction
+  // Histogram for keeping record of the tower index/position map
+  std::snprintf(buffer_name, 100, "hEMCalIndexMap");
+  std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];Tower Index");
+  fEMCalIndexMap            = new TH2D(buffer_name, buffer_title, 120, -TMath::Pi(), TMath::Pi(), 40, -1.0, 1.0);
+  fWriteList->AddLast(fEMCalIndexMap);
+  
+  // Total energy in each EMCal tower before hadronic correction at any energy
   std::snprintf(buffer_name, 100, "hEMCalRawEnergy");
-  std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];Total Raw EMCal energy");
-  fEMCalRawEnergy           = new TH2D(buffer_name, buffer_title, 240, 0, TMath::TwoPi(), 20, -1.0, 1.0);
+  std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];Total Raw EMCal Energy");
+  fEMCalRawEnergy           = new TH2D(buffer_name, buffer_title, 120, -TMath::Pi(), TMath::Pi(), 40, -1.0, 1.0);
   fWriteList->AddLast(fEMCalRawEnergy);
   
+  // Total energy in each EMCal tower before hadronic correction but above the energy threhsold
+  std::snprintf(buffer_name, 100, "hEMCalPassEnergyF");
+  std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];Total EMCal Energy above Threshold [GeV");
+  fEMCalPassEnergyF      = new TH2D(buffer_name, buffer_title, 120, -TMath::Pi(), TMath::Pi(), 40, -1.0, 1.0);
+  fWriteList->AddLast(fEMCalPassEnergyF);
+  
+  // Total transverse energy in each EMCal tower before hadronic correction but above the energy threhsold
+  std::snprintf(buffer_name, 100, "hEMCalPassEnergyT");
+  std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];Total EMCal E_{T} above Threshold [GeV]");
+  fEMCalPassEnergyT      = new TH2D(buffer_name, buffer_title, 120, -TMath::Pi(), TMath::Pi(), 40, -1.0, 1.0);
+  fWriteList->AddLast(fEMCalPassEnergyT);
+  
   // Total energy in each EMCal tower after hadronic correction
-  std::snprintf(buffer_name, 100, "hEMCalPassEnergy");
+  std::snprintf(buffer_name, 100, "hEMCalHadCorrEnergy");
   std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];Total Hadronic Corrected EMCal energy");
-  fEMCalPassEnergy       = new TH2D(buffer_name, buffer_title, 240, 0, TMath::TwoPi(), 20, -1.0, 1.0);
-  fWriteList->AddLast(fEMCalPassEnergy);
+  fEMCalHadCorrEnergy     = new TH2D(buffer_name, buffer_title, 120, -TMath::Pi(), TMath::Pi(), 40, -1.0, 1.0);
+  fWriteList->AddLast(fEMCalHadCorrEnergy);
+  
+  // 2D histogram of energy deposition in each EMCal tower
+  double binedge_energy[15] = {
+    0, 0.2, 0.4, 0.6, 0.8, 1.0, 
+    2.0, 3.5, 5.0, 8.0, 12.0, 
+    17.0, 24.0, 35.0, 100.0
+  };
+  std::snprintf(buffer_name, 100, "hEMCalTowerEnergyFHist");
+  std::snprintf(buffer_title,150, ";Tower index;Energy Deposited;EMCal Tower Hits");
+  fEMCalTowerEnergyFHist = new TH2D(buffer_name, buffer_title, 4800, 0, 4800, 14, binedge_energy);
+  fWriteList->AddLast(fEMCalTowerEnergyFHist);
+
+  // 2D histogram of transverse energy deposition in each EMCal tower
+  std::snprintf(buffer_name, 100, "hEMCalTowerEnergyTHist");
+  std::snprintf(buffer_title,150, ";Tower index;E_{T} Deposited;EMCal Tower Hits");
+  fEMCalTowerEnergyTHist = new TH2D(buffer_name, buffer_title, 4800, 0, 4800, 14, binedge_energy);
+  fWriteList->AddLast(fEMCalTowerEnergyTHist);
+
+  
+  // *-- Arrays of histograms for subdividing information per run
   
   // Array of frequencies for EMCal tower firing in each run
   fArrayTowerFireFrequency = new std::vector<TH1D*>();
   
-  // Map to keep track of run #/histogram indexingi
+  // Array of EMCal tower energy divided by run
+  fArrayTowerFireEnergyF = new std::vector<TH1D*>();
+  
+  // Array of EMCal tower transverse energy divided by run
+  fArrayTowerFireEnergyT = new std::vector<TH1D*>();
+  
+  // Map to keep track of run #/histogram indexing
   fEMCalRunHistMap = new std::vector<int>();
   fRunEventCount = new std::vector<int>();
   
-  std::cout << "\033[37mInitialized vectors!!\033[39m" << std::endl;
   
   
+  // EMCal geometry interface
+  fEmcPosition = new StEmcPosition();
+
+
   // Set up TTree for run/event information
   // Can be easily modified to include other desired information
   // TTrees must be created after the TFile to store them in the correct directory.
@@ -373,14 +450,35 @@ Int_t StTemplateQAMaker::Make() {
 
   //================================================================================= Add QA functionality below
   
-  // Sample histograms
-  if (fSampleHist->GetEntries() == 0) std::cout << "Hello world!" << std::endl;
-  fSampleHist->FillRandom("gaus", 1);
+  // Event level 0 :: All events
+  int cutLevel = 0;
+  fEventHist->Fill(cutLevel);
   
   
   if (fIsPicoAnalysis) { //PicoDST
     StPicoEvent* pico_event = fPicoDst->event();  
+  
+    // Check if the event passes the Vz cut
+    double event_Vz = pico_event->vzVpd();
+    if (event_Vz < fVertexZcutMin || event_Vz > fVertexZcutMax) return kStOk;
+
+
     
+    // Isobar dataset
+    // See https://online.star.bnl.gov/RunLogRun18/ for trigger IDs
+    if (pico_event->isTrigger(600003)) goto run;
+    if (pico_event->isTrigger(600001)) goto run;
+    if (pico_event->isTrigger(600011)) goto run;
+    if (pico_event->isTrigger(600021)) goto run;
+    if (pico_event->isTrigger(600031)) goto run;
+    return kStOk;
+  run:
+    
+    
+    // Event level 1 :: Minbias
+    fVertexZHist->Fill(event_Vz);
+    fEventHist->Fill(++cutLevel);
+ 
     // Find the relevant frequency plot for this run
     size_t local_index_run_number = fEMCalRunHistMap->size();
     for (size_t i = 0; i < fEMCalRunHistMap->size(); ++i) {
@@ -399,30 +497,106 @@ Int_t StTemplateQAMaker::Make() {
       char buffer_title[150];
       std::snprintf(buffer_name, 100, "hTowerFireFreqRun%i",pico_event->runId());
       std::snprintf(buffer_title,150, ";Tower index [1-4800];Fire frequency (threshold %.3f)",fEMCalMinEnergyThreshold);
-      fArrayTowerFireFrequency->push_back(new TH1D(buffer_name,buffer_title,4800,1,4801));
-    }
+      fArrayTowerFireFrequency->push_back(new TH1D(buffer_name,buffer_title,4801,0,4801)); // Additional bin to record number of events
     
+      std::snprintf(buffer_name, 100, "hTowerFireEnergyFullRun%i",pico_event->runId());
+      std::snprintf(buffer_title,150, ";Tower index [1-4800];Tower E [GeV] (threshold %.3f)",fEMCalMinEnergyThreshold);
+      fArrayTowerFireEnergyF->push_back(new TH1D(buffer_name,buffer_title,4801,0,4801)); // Additional bin to record number of events
+    
+      std::snprintf(buffer_name, 100, "hTowerFireEnergyTrnvRun%i",pico_event->runId());
+      std::snprintf(buffer_title,150, ";Tower index [1-4800];Tower E_{T} [GeV] (threshold %.3f)",fEMCalMinEnergyThreshold);
+      fArrayTowerFireEnergyT->push_back(new TH1D(buffer_name,buffer_title,4801,0,4801)); // Additional bin to record number of events
+    }// End of new histogram construction
+    
+    // Set up class for BEMC mapping
+    // The structure of the mapping is very complicated
+    // See :: https://drupal.star.bnl.gov/STAR/subsys/bemc/mapping
+    St_bemcMapC* btowMap = St_bemcMapC::instance();
+    TVector3 pos_PV = pico_event->primaryVertex();
+    StThreeVectorF pos_PV_stformat = StThreeVectorF(pos_PV[0],pos_PV[1],pos_PV[2]);
+
     // Gather data on EMCal tower hits to find hot towers
-    for (uint32_t i_tower = 0; i_tower < 4800; ++i_tower) {
+    bool tower_fire = false;
+    fArrayTowerFireFrequency->at(local_index_run_number)->Fill(4800); // bin for keeping track of all events
+   // double mapBEMC_index_energy[4800] = { 0 }; // array of tower energies 
+    if (fPicoDst->numberOfBTowHits() > 0) for (uint32_t i_tower = 0; i_tower < 4800; ++i_tower) {
       StPicoBTowHit* cTower = fPicoDst->btowHit(i_tower);
-      
-      // Skip bad/hot towers
-      if (cTower->isBad()) continue;
+      if (!cTower) continue; // Skip if the object does not exist
+
+      // Skip bad towers
+      if (cTower->isBad()) continue;  
       
       // Mark raw tower energy for QA plots
-      double x = fEMCalRawEnergy->GetXaxis()->GetBinCenter(i_tower / 20 + 1);
-      double y = fEMCalRawEnergy->GetYaxis()->GetBinCenter(i_tower % 20 + 1);
-      fEMCalRawEnergy->Fill(x, y, cTower->energy());
+      double phi = btowMap->phi(i_tower);
+      double eta = btowMap->eta(i_tower); 
+      fEMCalRawEnergy->Fill(phi, eta, cTower->energy());
+      
+      // Compute transverse energy E_T = E / cosh(eta)
+      double energy_transverse = cTower->energy() / TMath::CosH(fEmcPosition->getEtaFromVertex(pos_PV_stformat, i_tower + 1)); 
+      
+      // Record the tower/position map if this hasn't been done already
+      if (fEMCalIndexMap->GetEntries() < 4800) fEMCalIndexMap->Fill(phi, eta, i_tower);
+      
       
       // Skip towers that fail to meet the energy threshold
-      if (cTower->energy() < fEMCalMinEnergyThreshold) continue;
+      if (energy_transverse < fEMCalMinEnergyThreshold) continue;
       
       // Mark as a fire for this tower
-      fEMCalPassEnergy->Fill(x, y, cTower->energy());
+      tower_fire = true;
+    // mapBEMC_index_energy[i_tower] = cTower->energy();
+      fTowerFireCount->Fill(i_tower);
+      
+      fEMCalPassEnergyF->Fill(phi, eta, cTower->energy());
+      fEMCalPassEnergyT->Fill(phi, eta, energy_transverse);
+      fEMCalTowerEnergyFHist->Fill(i_tower, cTower->energy());
+      fEMCalTowerEnergyTHist->Fill(i_tower, energy_transverse);
+      
       fArrayTowerFireFrequency->at(local_index_run_number)->Fill(i_tower);
+      fArrayTowerFireEnergyF->at(local_index_run_number)->Fill(i_tower, cTower->energy());
+      fArrayTowerFireEnergyT->at(local_index_run_number)->Fill(i_tower, energy_transverse);
     }// End of bTow selection
     
+
+    // Event level 2 :: Any tower fire
+    if (tower_fire) fEventHist->Fill(++cutLevel);
     
+    // Perform hadronic correction to check if this removes the rapidity dependence
+    // UPDATE : This was not determined to be the effect, 
+    // the transverse energy distribution is just nearly flat for |eta| < 1. 
+    //
+    // This causes the total energy distribution to have a minimum at midrapidity
+    // due to convolution with cosh(eta). Hence this is now toggled off.
+#if 0
+    uint32_t nTracks_global = pico_event->numberOfGlobalTracks();
+    for (uint32_t i_track = 0; i_track < nTracks_global; ++i_track) {
+      StPicoTrack* pTrack = fPicoDst->track(i_track);
+      
+      if (!pTrack) continue;
+      
+      if (!pTrack->isBemcMatchedTrack()) continue;
+      	
+      int matched_tow_index = pTrack->bemcTowerIndex();
+      // Include towers if they are exact/close matches as specified in the class
+      // See https://www.star.bnl.gov/webdata/dox/html/classStPicoTrack.html#a89b5a7297850a04b8bdd1cc0620790f8
+      //if (!fHadCorrExactTowMatch && matched_tow_index > 0) continue;
+      //if (!fHadCorrCloseTowMatch && matched_tow_index < 0) continue;
+
+      // Subtract the momentum of the hadronic track from the matched tower
+      mapBEMC_index_energy[std::abs(matched_tow_index) - 1] -= pTrack->gMom().Mag();
+
+      // Check for matched tracks
+    }// End of track loop
+
+    // Plot energy of corrected EMCal towers
+    for (uint32_t i_tow = 0; i_tow < 4800; ++i_tow) {
+      
+      if (mapBEMC_index_energy[i_tow] < fEMCalMinEnergyThreshold) continue;
+      
+      double phi = btowMap->phi(i_tow);
+      double eta = btowMap->eta(i_tow);
+      fEMCalHadCorrEnergy->Fill(phi, eta, mapBEMC_index_energy[i_tow]);
+    }// End of corrected EMCal tower loop
+#endif
   }// End PicoDST check
   else { // MuDST
     
@@ -430,7 +604,6 @@ Int_t StTemplateQAMaker::Make() {
   
   
   //================================================================================= Add QA functionality above
-  
   return kStOK;
 }// End of StTemplateQAMaker::Make()
 
@@ -469,9 +642,11 @@ Int_t StTemplateQAMaker::Finish() {
     rundiff_dir->cd();
 
     fArrayTowerFireFrequency->at(i)->Write();
+    fArrayTowerFireEnergyF->at(i)->Write();
+    fArrayTowerFireEnergyT->at(i)->Write();
     outdir->cd();
     
-    // Record dat afrom trees
+    // Record data from trees
     bRun_id = fEMCalRunHistMap->at(i);
     bRun_eventcount = fRunEventCount->at(i);
     fEventCountTree->Fill();

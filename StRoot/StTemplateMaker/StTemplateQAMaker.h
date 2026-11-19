@@ -53,7 +53,7 @@ class TString;
 class StPicoDst;
 class StMuDst;
 class StRefMultCorr;
-
+class StEmcPosition;
 
 // Static variables used elsewhere in the class 
 class StPIDInterface;
@@ -81,17 +81,29 @@ private:
   // Input data files
   StMuDst*                         	fMuDst; 					// Pointer to MuDST file to read
   StPicoDst*                        	fPicoDst;                          		// Pointer to PicoDST file to read
+  StEmcPosition*                        fEmcPosition;                                   // Class for getting certain BEMC info
   
   // TObject pointers array for efficient writing
   TObjArray* fWriteList;
   
-  // Sample pointers
-  TH1D*					fSampleHist;                                    // Sample histogram
-  
+  // Misc histograms
+  TH1D*                                 fVertexZHist;                                   // Histogram of PV z position
+
   // Histograms for Hot Tower QA
+  TH1D*                                 fEventHist;                                     // Histogram for recording events at various levels
+  TH1D*                                 fTowerFireCount;                                // Histogram for keeping record of the number of fires in each tower
+  TH2D*                                 fEMCalIndexMap;                                 // Histogram for keeping track of eta/phi mapping of tower index
   TH2D*                                 fEMCalRawEnergy;                                // Total energy in each EMCal tower with no cuts
-  TH2D*                                 fEMCalPassEnergy;                               // Total energy in each EMCal tower after cuts
-  std::vector<TH1D*>*                   fArrayTowerFireFrequency;                       // Array of frequencies for EMCal tower firing in each run
+  TH2D*                                 fEMCalPassEnergyF;                              // Total energy in each EMCal tower after cuts
+  TH2D*                                 fEMCalPassEnergyT;                              // Total transverse energy in each EMCal tower after cuts
+  TH2D*                                 fEMCalHadCorrEnergy;                            // Total energy in each EMCal tower after hadronic correction
+  TH2D*                                 fEMCalTowerEnergyFHist;                         // 2D histogram of energy deposition in each EMCal tower
+  TH2D*                                 fEMCalTowerEnergyTHist;                         // 2D histogram of transverse energy deposition in each EMCal tower
+
+  
+  std::vector<TH1D*>*                   fArrayTowerFireFrequency;                       // Array of frequencies for EMCal tower firing divided by run
+  std::vector<TH1D*>*                   fArrayTowerFireEnergyF;                         // Array of EMCal tower energy divided by run
+  std::vector<TH1D*>*                   fArrayTowerFireEnergyT;                         // Array of EMCal tower transverse energy divided by run
   std::vector<int>*                     fEMCalRunHistMap;                               // Map to keep track of run number/histogram indexing
   std::vector<int>*                     fRunEventCount;                                 // Keep track of the number of events in each run
   TTree*                                fEventCountTree;                                // Sample tree
@@ -120,6 +132,8 @@ private:
   Bool_t fCollectPVHistograms;
   
   // Values for cuts and other operations
+  double   fVertexZcutMin;
+  double   fVertexZcutMax;
   double   fEMCalMinEnergyThreshold; // Threshold to consider EMCal towers for clustering into jets (in GeV)
 
   // Output data files/formatting
@@ -159,6 +173,8 @@ public:
   void SetCollectPIDHistograms() 		{ fCollectPIDHistograms = true; }
   void SetCollectJetHistograms() 		{ fCollectJetHistograms = true; }
   void SetCollectPVHistograms() 		{ fCollectPVHistograms = true; }
+  void SetVertexZcutMin(double min)             { fVertexZcutMin = min; }
+  void SetVertexZcutMax(double max)             { fVertexZcutMax = max; }
   void SetMECalMinEnergyThreshold(double min)   { fEMCalMinEnergyThreshold = min; } 
   void SetOutputFileName(TString name)          { fOutputFileName = name; }
   virtual void SetBadRunListFileName(TString name);

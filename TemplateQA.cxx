@@ -23,7 +23,6 @@
 // Global variables, forward declarations for helper methods, compiler flags, etc. can be placed here
 
 
-
 // The main control through which the analysis is executed
 //
 // Inputs:
@@ -49,8 +48,9 @@
 //
 // The single/double quotes are necessary for the file names to be properly read as strings
 void TemplateQA(Long64_t N = 0, 
-                const Char_t* input = "lists/isobar2018.list",
-                const Char_t* output = "template_QA.root",
+                double energy_threshold = 0.2,
+		const Char_t* input = "lists/isobar2018.list",
+                const Char_t* output = "",
                 bool isPico = true) {
   // Check for necessary complier information
 #if !defined(__CINT__)
@@ -91,11 +91,19 @@ void TemplateQA(Long64_t N = 0,
 
   // Construct the StTemplateQAMaker and initialize its variables
   StTemplateQAMaker* templateQAMaker = new StTemplateQAMaker();
+  templateQAMaker->SetMECalMinEnergyThreshold(energy_threshold);
+  if (std::strlen(output) == 0) snprintf(output, 100, Form("EMCalTowerQA_%.2fThresh_P20ic.root",energy_threshold));
   templateQAMaker->SetOutputFileName(output);
   
 
   // Set bad run list file
+  // For the EMCal QA we exclude the CME bad run list ahead of time
   templateQAMaker->SetBadRunListFileName("/star/u/rjh78/STAR_analysis_template/badrunlists/isobar2018_badrunlist_CME.txt");
+  
+  // In addition we also constrain to realistic Vz cuts in the QA
+  templateQAMaker->SetVertexZcutMin(-35);
+  templateQAMaker->SetVertexZcutMax(25);
+  
   
   // Specialized settings for PicoDST, MuDST
   if(isPico) {
