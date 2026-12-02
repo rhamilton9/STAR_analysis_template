@@ -18,7 +18,7 @@
     Therefore, one should keep {simulateSubmission="false"} to run jobs with the new system. Check that jobs work with a small data sample!!
  
  -->
-<job filesPerHour="200" maxFilesPerProcess="200" fileListSyntax="xrootd" simulateSubmission="false">
+<job filesPerHour="30" maxFilesPerProcess="300" fileListSyntax="xrootd" simulateSubmission="false">
 
   <!-- label the singularity environment in which to execute the code -->
   <shell>singularity exec -e -B /direct -B /star -B /afs -B /gpfs -B /sdcc/lustre02 /cvmfs/star.sdcc.bnl.gov/containers/rhic_sl7.sif</shell>
@@ -43,11 +43,12 @@
     
     echo "available files :: "
     ls -lhrt
-    root4star -l -b -q &apos;TemplateQA.cxx(0, &quot;&apos;$FILELIST&apos;&quot;, &quot;template_QA.root&quot;)&apos; &gt;&amp; log_QA_${JOBID}.log
+    
+    root4star -l -b -q &apos;TemplateQA.cxx(0, 0.20, &quot;&apos;$FILELIST&apos;&quot;)&apos; &gt;&amp; log_QA_${JOBID}.log
+    mv EMCalTowerQA_0.20Thresh_P20ic.root EMCalTowerQA_0.20Thresh_P20ic_${JOBID}.root
     
     echo "files after run :: "
     ls -lhrt
-    mv template_QA.root ${JOBID}_QA.root
   </command>
   
   <!-- GetFileList to find files in storage. Modify here to change dataset and sample size! -->
@@ -59,11 +60,11 @@
   <!--input URL="catalog:star.bnl.gov?trgsetupname=pp200_production_2012,filetype=daq_reco_PicoDst,production=P12id,storage!=hpss" nFiles="all" preferStorage="local"/-->
    
   <!-- isobar 200 GeV 2018 -->
-  <input URL="catalog:star.bnl.gov?trgsetupname=production_isobar_2018,filetype=daq_reco_PicoDst,production=P22ia,storage!=hpss" nFiles="all" preferStorage="local"/>
+  <input URL="catalog:star.bnl.gov?trgsetupname=production_isobar_2018,filename~st_physics,filetype=daq_reco_PicoDst,production=P20ic,storage!=hpss" nFiles="all" preferStorage="local"/>
   
   <!-- Output directories to move completed files from scratch, 
        where they will be deleted when the job completes and lost if not copied. -->
-  <output fromScratch="*_QA.root" toURL="file:&finaldir;/out_smallfiles/" />
+  <output fromScratch="*.root" toURL="file:&finaldir;/out_smallfiles/" />
   <output fromScratch="*.log" toURL="file:&finaldir;/log/" />
   
   
