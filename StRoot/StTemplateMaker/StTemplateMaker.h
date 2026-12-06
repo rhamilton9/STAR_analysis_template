@@ -109,7 +109,7 @@ private:
   int 		bEvent_refmult;		// Tree branch hook : Event refmult     
   int 		bEvent_tofmult;         // Tree branch hook : Event tofmult
   
-  // Tes jet clustering
+  // Test jet clustering (TODO move to Jet helper class)
   int bJet_nconstituents;
   float bJet_pt;
   float bJet_phi;
@@ -134,7 +134,9 @@ private:
   Bool_t fWriteDataTree;
   
   // Output data files/formatting
+  Bool_t  fHasBadTowerList;
   TString fBadRunListFileName;
+  TString fBadTowerListFileName;
   TString fOutputFileName;
   TFile* fOutputFile;
   
@@ -174,6 +176,7 @@ public:
   void SetCollectPVHistograms() 		{ fCollectPVHistograms = true; }
   void SetOutputFileName(TString name)          { fOutputFileName = name; }
   virtual void SetBadRunListFileName(TString name);
+  virtual void SetBadTowerListFileName(TString name);
 
   // Getters
   TFile* GetOutputFile() 			{ return fOutputFile; }

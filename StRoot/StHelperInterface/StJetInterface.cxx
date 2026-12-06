@@ -64,6 +64,7 @@
 #include "StMuDSTMaker/COMMON/StMuTrack.h"
 
 // Misc STAR classes
+#include "StDetectorDbMaker/St_bemcMapC.h"
 #include "StEmcUtil/projection/StEmcPosition.h"
 #include "StRefMultCorr/StRefMultCorr.h"
 #include "StRefMultCorr/CentralityMaker.h"
@@ -157,6 +158,13 @@ StJetInterface::StJetInterface() :
   // *--------- Misc Initializers
   
   fEmcPosition = new StEmcPosition();
+  
+  // Add together all the unused physical constants in 
+  //    StRoot/StarClassLibrary/PhysicalConstants.h
+  // so that Helen doesn't laugh at me for having warnings in my compilation
+  double appeaseHelen = halfpi + pi2 + hbarc_squared + electron_charge + Bohr_radius + alpha_rcl2 + twopi_mc2_rcl2;
+  appeaseHelen = appeaseHelen / 2; // So that appeaseHelen is not itself unused
+  
   
   // *--------- Info print and end of constructor
 
@@ -272,13 +280,13 @@ void StJetInterface::BookJetHistograms() {
   // Total energy in each EMCal tower before hadronic correction
   std::snprintf(buffer_name, 100, "hEMCalRawEnergy");
   std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];Total Raw EMCal energy");
-  fEMCalRawEnergy           = new TH2D(buffer_name, buffer_title, 240, 0, TMath::TwoPi(), 20, -1.0, 1.0);
+  fEMCalRawEnergy           = new TH2D(buffer_name, buffer_title, 120, 0, TMath::TwoPi(), 40, -1.0, 1.0);
   fWriteList->AddLast(fEMCalRawEnergy);
   
   // Total energy in each EMCal tower after hadronic correction
   std::snprintf(buffer_name, 100, "hEMCalHadCorrEnergy");
   std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];Total Hadronic Corrected EMCal energy");
-  fEMCalHadCorrEnergy       = new TH2D(buffer_name, buffer_title, 240, 0, TMath::TwoPi(), 20, -1.0, 1.0);
+  fEMCalHadCorrEnergy       = new TH2D(buffer_name, buffer_title, 120, 0, TMath::TwoPi(), 40, -1.0, 1.0);
   fWriteList->AddLast(fEMCalHadCorrEnergy);
   // End of Jet plot construction
   
@@ -460,13 +468,13 @@ void StJetInterface::SetGhostArea(double ghost_area) {
 void StJetInterface::PrintJetDefinition() {
   std::cout << "{ ";
   switch (gJetDefinition.jet_algorithm()) {
-    case (fastjet::antikt_algorithm):      std::cout << "anti-kt";     break;
-    case (fastjet::kt_algorithm):          std::cout << "kt";          break;
-    case (fastjet::genkt_algorithm):       std::cout << "gen-kt";      break;
-    case (fastjet::cambridge_algorithm):   std::cout << "Camb/Aach";   break;
-    case (fastjet::ee_kt_algorithm):       std::cout << "e+e- kt";     break;
-    case (fastjet::ee_genkt_algorithm):    std::cout << "e+e- gen-kt"; break;
-    case (fastjet::plugin_algorithm):      std::cout << "plugin";      break;
+    case (fastjet::antikt_algorithm):                  std::cout << "anti-kt";               break;
+    case (fastjet::kt_algorithm):                      std::cout << "kt";                    break;
+    case (fastjet::genkt_algorithm):                   std::cout << "gen-kt";                break;
+    case (fastjet::cambridge_algorithm):               std::cout << "Camb/Aach";             break;
+    case (fastjet::ee_kt_algorithm):                   std::cout << "e+e- kt";               break;
+    case (fastjet::ee_genkt_algorithm):                std::cout << "e+e- gen-kt";           break;
+    case (fastjet::plugin_algorithm):                  std::cout << "plugin";                break;
     case (fastjet::cambridge_for_passive_algorithm):   std::cout << "Camb/Aach (passive)";   break;
     case (fastjet::genkt_for_passive_algorithm ):      std::cout << "gen-kt (passive)";      break;
     default:                                           std::cout << "undefined";             break;
@@ -489,8 +497,8 @@ void StJetInterface::PrintJetDefinition() {
   std::cout << "; Area [ ";
   
   switch (gJetAreaType) {
-    case (fastjet::active_area):           std::cout << "Active(grid), ";   break;
-    case (fastjet::passive_area):          std::cout << "Passive(random), ";break;
+    case (fastjet::active_area):                       std::cout << "Active(grid), ";        break;
+    case (fastjet::passive_area):                      std::cout << "Passive(random), ";     break;
     case (fastjet::active_area_explicit_ghosts):       std::cout << "explicit active, ";     break;
     case (fastjet::one_ghost_passive_area):            std::cout << "one-ghost passive, ";   break;
     default:                                           std::cout << "undefined";             break;
@@ -503,6 +511,42 @@ void StJetInterface::PrintJetDefinition() {
   return;
 }// End of StJetInterface::PrintJetDefinition
 
+
+
+// Set the bad tower list
+// For efficiency, the list is converted to a boolean array 
+// for rapid access when performing jet clustering
+void StJetInterface::SetBadTowerList(TString file) {
+  std::string line;
+  std::cout << "StJetInterface:INFO  - Setting EMCal bad tower list. !!!NOTE Input towers are assumed to be indexed from 0 (i.e. NOT SoftID)!!! \033[31m";
+  std::cout << file << "\033[39m." << std::endl;
+  
+  std::ifstream badtowerfile(file.Data());
+  
+  while (std::getline(badtowerfile, line)) {
+    if (line[0] == '#') continue; // comments
+    
+    std::cout << line << std::endl;
+
+    // Handle both comma deliniated and '\n' delineated lists
+    std::stringstream linestream(line);
+    std::string entry;
+    int towernumber;
+    while (std::getline(linestream,entry,',')) {
+      towernumber = std::stoi(entry);
+      if (towernumber < 0 || towernumber >= 4800) {
+        std::cout << "\033[33mWarning\033[39m in <StJetInterface::SetBadTowerList>: Input file contains a tower outside [0,4799]: " << towernumber << std::endl;
+        std::cout << " ->This is either due to an error in the file, or towers are not indexed from zero. " << std::endl;
+	std::cout << " ->Please check input requested file :: " << file << std::endl;
+	continue;
+      }
+
+      std::cout << "Setting bad tower :: " << towernumber << std::endl;
+      fIsBadTower[towernumber] = true;
+    }
+  }// End of check for bad run list
+  return;
+}// End of StJetInterface::SetBadTowerList
 
 
 //----------------------------------------------------------------------------------------------------- Jet Clustering
@@ -518,6 +562,7 @@ int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
   if (!pico_event) return 0;
 
   TVector3 pos_PV = pico_event->primaryVertex();
+  St_bemcMapC* btowMap = St_bemcMapC::instance();
   
  
   // TODO handle vertex quality, event quality in separate class
@@ -531,14 +576,14 @@ int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
     StPicoBTowHit* cTower = picoDst->btowHit(i_tower);
     
     // Skip bad/hot towers
-    if (cTower->isBad()) continue;
+    if (cTower->isBad() ||
+        fIsBadTower[i_tower]) continue;
     
     // Mark raw tower energy for QA plots
     if (fCollectJetHistograms) {
-      // TODO I think this is not the right mapping
-      double x = fEMCalRawEnergy->GetXaxis()->GetBinCenter(i_tower / 20 + 1);
-      double y = fEMCalRawEnergy->GetYaxis()->GetBinCenter(i_tower % 20 + 1);
-      fEMCalRawEnergy->Fill(x, y, cTower->energy());
+      double phi = std::fmod(btowMap->phi(i_tower) + TMath::TwoPi(), TMath::TwoPi());
+      double eta = btowMap->eta(i_tower); 
+      fEMCalRawEnergy->Fill(phi, eta, cTower->energy());
     }
     
     // Skip towers that fail to meet the energy threshold
@@ -608,7 +653,8 @@ int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
     //StEmcPosition BEMC_interface();
     for (uint32_t i_tower = 0; i_tower < 4800; ++i_tower) {
       // Skip negative energy and/or bad towers
-      if (mapBEMC_index_energy[i_tower] <= 0.0) continue;
+      if (fIsBadTower[i_tower] || 
+          mapBEMC_index_energy[i_tower] <= 0.0) continue;
       
       // Add the tower to the list of stable objects for clustering
       // The mass for EMCal towers is nominally 0 for photons
@@ -632,9 +678,9 @@ int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
       
       // Mark energy histograms for QA
       if (fCollectJetHistograms) {
-        double x = fEMCalHadCorrEnergy->GetXaxis()->GetBinCenter(i_tower / 20 + 1);
-        double y = fEMCalHadCorrEnergy->GetYaxis()->GetBinCenter(i_tower % 20 + 1);
-        fEMCalHadCorrEnergy->Fill(x, y, mapBEMC_index_energy[i_tower]);
+        double phi = std::fmod(btowMap->phi(i_tower) + TMath::TwoPi(), TMath::TwoPi());
+        double eta = btowMap->eta(i_tower); 
+        fEMCalHadCorrEnergy->Fill(phi, eta, mapBEMC_index_energy[i_tower]);
       }
     }// End of map iterator on corrected BEMC towers
   }// End of check for EMCal clustering
@@ -652,7 +698,9 @@ int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
                                           gBgJetDefinition, 
 			                  fastjet::AreaDefinition(fastjet::active_area_explicit_ghosts,        
 				                                  fastjet::GhostedAreaSpec(fMaxRapidity, 1, fGhostArea)));
-  fastjet::JetMedianBackgroundEstimator bg_estimator(fastjet::SelectorAbsEtaMax(fMaxRapidity),
+  fastjet::Selector bg_selector = (fastjet::SelectorAbsEtaMax(fMaxRapidity) && 
+                                   (!fastjet::SelectorNHardest(2)));
+  fastjet::JetMedianBackgroundEstimator bg_estimator(bg_selector,
                                                      cluster_bg);
   
   // Tabulate BG results

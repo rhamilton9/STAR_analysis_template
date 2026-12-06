@@ -80,6 +80,10 @@ private:
   StPicoDst*                        	fPicoDst;                          		// Pointer to PicoDST file to read
   StEmcPosition*                        fEmcPosition;                                   // Class for getting certain BEMC info
 
+  // Bad tower trackers
+  Bool_t fIsBadTower[4800];
+  
+  
   // TObject pointers
   TObjArray* fWriteList;
   
@@ -119,7 +123,7 @@ private:
   Bool_t   fHadCorrExactTowMatch;    // Include in hadronic correction BEMC towers with exact matches
   Bool_t   fHadCorrCloseTowMatch;    // Include in hadronic correction BEMC towers with close matches
 
-  // Output data files/formatting
+  // In/Output data files/formatting
   TFile*   fOutputFile;
   
 public: 
@@ -156,6 +160,7 @@ public:
   void SetMECalMinEnergyThreshold(double min)   { fEMCalMinEnergyThreshold = min; } 
   void SetCollectJetHistograms(bool fHist)      { fCollectJetHistograms = fHist; }
   void SetOutputFile(TFile* newfile)            { fOutputFile = newfile; }
+  virtual void SetBadTowerList(TString file);
 
   // Getters
   TFile* GetOutputFile() 			{ return fOutputFile; }

@@ -96,6 +96,7 @@ StTemplateMaker::StTemplateMaker(const char *name) : StMaker(name), // Inheritan
 	fCollectJetHistograms(true),                  // Switch for collecting Jet data histograms
 	fCollectPVHistograms(true),                   // Switch for collecting primary vertex histograms
 	fWriteDataTree(true),                         // Switch for collecting data to TTree
+        fHasBadTowerList(false),                      // Switch for bad tower list when one is added
 	fOutputFileName("output.root"),               // Name of output file where histograms are written
 	fOutputFile(nullptr) {                        // TFile pointer to output file
   
@@ -150,6 +151,7 @@ Int_t StTemplateMaker::Init() {
   fOutputFile = new TFile(fOutputFileName, "RECREATE"); 
 
   // Set jet settings through StJetInterface
+  if (fHasBadTowerList) fJetInterface->SetBadTowerList(fBadTowerListFileName);
   fJetInterface->SetFullJets();
   fJetInterface->SetJetMinPt(5);
   fJetInterface->SetGhostArea(0.01);
@@ -267,9 +269,34 @@ void StTemplateMaker::SetBadRunListFileName(TString name) {
   }
   
   // The file exists and can be set
+  std::cout << "StTemplateMaker:INFO  - Bad run list successfully initialized as \033[31m";
+  std::cout << name << "\033[39m." << std::endl;
   fBadRunListFileName = name; 
 }// End of StTemplateMaker::SetBadRunListFileName()
 
+
+// Set bad tower list file and check that the file exists
+// Note that input should be an absolute directory!
+void StTemplateMaker::SetBadTowerListFileName(TString name) { 
+  // Stat file (check that it exists)
+  struct stat metadata;
+  if (stat(name.Data(), &metadata) != 0) {
+    std::cout << "\033[31mError\033[39m in <StTemplateMaker::SetBadTowerListFileName>: File does not exist!" << std::endl;
+    return;
+  }
+  
+  // Check that the file is an absolute directory
+  if (name[0] != '/') {
+    std::cout << "\033[33mWarning\033[39m in <StTemplateMaker::SetBadTowerListFileName>: Input file is not an absolute path!";
+    std::cout << "This file will not work for submitted jobs. Please set an absolute path /[dirs]/[badrunfile]" << std::endl;
+  }
+  
+  // The file exists and can be set
+  std::cout << "StTemplateMaker:INFO  - Bad EMCal tower list successfully initialized as \033[31m";
+  std::cout << name << "\033[39m." << std::endl;
+  fHasBadTowerList = true;
+  fBadTowerListFileName = name; 
+}// End of StTemplateMaker::SetBadTowerListFileName()
 
 
 // Plot bookers
