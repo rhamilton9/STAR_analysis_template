@@ -109,7 +109,7 @@ void TemplateAnalysis(Long64_t N = 0,
 
   // Set bad run list file
   templateAnalysisMaker->SetBadRunListFileName("/star/u/rjh78/STAR_analysis_template/badrunlists/isobar2018_badrunlist_ALL.txt");
-  templateAnalysisMaker->SetBadTowerListFileName("/star/u/rjh78/STAR_analysis_template/badrunlists/isobar2018_badtowerlist.txt");
+  templateAnalysisMaker->SetBadTowerListFileName("/star/u/rjh78/STAR_analysis_template/badrunlists/isobar2018_badtowerlist.txt", true);
   
   // Specialized settings for PicoDST, MuDST
   if(isPico) {

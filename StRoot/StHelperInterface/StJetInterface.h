@@ -92,8 +92,8 @@ private:
   // Jet histograms
   TH1D*                                 fJetNConstituentsHist[2];                       // Histograms for jet constituent count
   TH1D*					fJetPtHist[2];                                  // Histograms for jet pT, before/after subtraction
-  TH2D*                                 fJetPhiRapHist;                                 // Histogram for jet eta/phi position
-  TH2D*                                 fJetConstitPhiRapHist;                          // Histogram for jet constituent eta/phi position
+  TH2D*                                 fJetPhiRapHist[2];                              // Histogram for jet eta/phi position, both counts at pT
+  TH2D*                                 fJetConstitPhiRapHist[6];                       // Histogram for jet char/neut constituent eta/phi position, both counts and pT
   TH1D*                                 fJetArea;                                       // Histograms for jet area
   TH2D*                                 fJetPtArea;                                     // Jet pT vs. jet area for determination of area cut
   // QA histograms
@@ -160,7 +160,7 @@ public:
   void SetMECalMinEnergyThreshold(double min)   { fEMCalMinEnergyThreshold = min; } 
   void SetCollectJetHistograms(bool fHist)      { fCollectJetHistograms = fHist; }
   void SetOutputFile(TFile* newfile)            { fOutputFile = newfile; }
-  virtual void SetBadTowerList(TString file);
+  virtual void SetBadTowerList(TString file, bool is_SoftID);
 
   // Getters
   TFile* GetOutputFile() 			{ return fOutputFile; }

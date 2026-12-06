@@ -134,11 +134,12 @@ private:
   Bool_t fWriteDataTree;
   
   // Output data files/formatting
-  Bool_t  fHasBadTowerList;
-  TString fBadRunListFileName;
-  TString fBadTowerListFileName;
-  TString fOutputFileName;
-  TFile* fOutputFile;
+  TString   fBadRunListFileName;      // Name of source bad run list file for the dataset
+  Bool_t    fHasBadTowerList;         // Flag to denote that a bad EMCal tower list was specified by the main analysis script
+  Bool_t    fBadTowerListIsSoftID;    // Flag to denote a bad tower list that is soft ID indexed (i.e. from 1, not 0).
+  TString   fBadTowerListFileName;    // Name of source bad tower list file for the dataset
+  TString   fOutputFileName;          // Output file name 
+  TFile*    fOutputFile;              // ROOT pointer to output file object
   
   
   // Private class methods -- must be defined and can only be accessed within StTemplateMaker.cxx
@@ -176,7 +177,7 @@ public:
   void SetCollectPVHistograms() 		{ fCollectPVHistograms = true; }
   void SetOutputFileName(TString name)          { fOutputFileName = name; }
   virtual void SetBadRunListFileName(TString name);
-  virtual void SetBadTowerListFileName(TString name);
+  virtual void SetBadTowerListFileName(TString name, bool is_SoftId);
 
   // Getters
   TFile* GetOutputFile() 			{ return fOutputFile; }

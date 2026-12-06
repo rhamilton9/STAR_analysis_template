@@ -97,6 +97,7 @@ StTemplateMaker::StTemplateMaker(const char *name) : StMaker(name), // Inheritan
 	fCollectPVHistograms(true),                   // Switch for collecting primary vertex histograms
 	fWriteDataTree(true),                         // Switch for collecting data to TTree
         fHasBadTowerList(false),                      // Switch for bad tower list when one is added
+        fBadTowerListIsSoftID(false),                 // Flag to denote a bad tower list that is soft ID indexed (i.e. from 1, not 0).
 	fOutputFileName("output.root"),               // Name of output file where histograms are written
 	fOutputFile(nullptr) {                        // TFile pointer to output file
   
@@ -151,7 +152,7 @@ Int_t StTemplateMaker::Init() {
   fOutputFile = new TFile(fOutputFileName, "RECREATE"); 
 
   // Set jet settings through StJetInterface
-  if (fHasBadTowerList) fJetInterface->SetBadTowerList(fBadTowerListFileName);
+  if (fHasBadTowerList) fJetInterface->SetBadTowerList(fBadTowerListFileName, fBadTowerListIsSoftID);
   fJetInterface->SetFullJets();
   fJetInterface->SetJetMinPt(5);
   fJetInterface->SetGhostArea(0.01);
@@ -275,9 +276,11 @@ void StTemplateMaker::SetBadRunListFileName(TString name) {
 }// End of StTemplateMaker::SetBadRunListFileName()
 
 
+
 // Set bad tower list file and check that the file exists
 // Note that input should be an absolute directory!
-void StTemplateMaker::SetBadTowerListFileName(TString name) { 
+void StTemplateMaker::SetBadTowerListFileName(TString name,
+                                              bool is_SoftID = false) { 
   // Stat file (check that it exists)
   struct stat metadata;
   if (stat(name.Data(), &metadata) != 0) {
@@ -295,8 +298,10 @@ void StTemplateMaker::SetBadTowerListFileName(TString name) {
   std::cout << "StTemplateMaker:INFO  - Bad EMCal tower list successfully initialized as \033[31m";
   std::cout << name << "\033[39m." << std::endl;
   fHasBadTowerList = true;
+  fBadTowerListIsSoftID = is_SoftID;
   fBadTowerListFileName = name; 
 }// End of StTemplateMaker::SetBadTowerListFileName()
+
 
 
 // Plot bookers
