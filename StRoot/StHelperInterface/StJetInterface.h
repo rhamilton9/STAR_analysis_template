@@ -97,6 +97,7 @@ private:
   TH1D*                                 fJetArea;                                       // Histograms for jet area
   TH2D*                                 fJetPtArea;                                     // Jet pT vs. jet area for determination of area cut
   // QA histograms
+  TH2D*                                 fInputTrackHist[2];                             // Histograms for track eta/phi that are passed into jet clustering
   TH2D*                                 fEMCalRawEnergy;                                // Total energy in each EMCal tower before hadronic correction
   TH2D*                                 fEMCalHadCorrEnergy;                            // Total energy in each EMCal tower after hadronic correction
 

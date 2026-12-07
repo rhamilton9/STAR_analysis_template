@@ -154,7 +154,7 @@ Int_t StTemplateMaker::Init() {
   // Set jet settings through StJetInterface
   if (fHasBadTowerList) fJetInterface->SetBadTowerList(fBadTowerListFileName, fBadTowerListIsSoftID);
   fJetInterface->SetFullJets();
-  fJetInterface->SetJetMinPt(5);
+  fJetInterface->SetJetMinPt(10);
   fJetInterface->SetGhostArea(0.01);
   
   // Set up quality control histograms
@@ -447,122 +447,33 @@ Int_t StTemplateMaker::Make() {
   //================================================================================= Add analysis functionality above
 #else 
  
-  // Setup jet definiton for fastjet
-  // Using algorithm and jet radius according to config file
-  // Recombination Scheme options: See
-  //   https://fastjet.fr/repo/doxygen-3.5.1/namespacefastjet.html#a46fcc48dcb00a10557d773e328153bcb
-  fastjet::JetAlgorithm  jet_algo         = fastjet::antikt_algorithm;
-  fastjet::JetDefinition jet_definition   = fastjet::JetDefinition(jet_algo, jet_radius, fastjet::E_scheme);
-  
-  // Add tracks to stable particle vector
-  std::vector<fastjet::PseudoJet> stable_particles;
   if (fIsPicoAnalysis) {// PicoDST
     StPicoEvent* pico_event = fPicoDst->event();
-
+    
     if (!pico_event) return kStOk;
 
-    TVector3 pos_PV = pico_event->primaryVertex();
-    
-    // Branch elements for TTree
-    bRun_id = pico_event->runId();
-    bEvent_id = pico_event->eventId();
-    bEvent_Vx = pos_PV[0];
-    bEvent_Vy = pos_PV[1];
-    bEvent_Vz = pos_PV[2];
-    bEvent_vertexrank = pico_event->ranking(); // PV rank, for pileup identification
-    bEvent_refmult = pico_event->refMult();
-    bEvent_tofmult = pico_event->btofTrayMultiplicity();
-    
+
     // Perform some vertex quality cuts
+    // TODO interface
+    TVector3 pos_PV = pico_event->primaryVertex();
     if (bEvent_Vz <= -35.0 || bEvent_Vz >= 25.0 ||
         TMath::Hypot(pos_PV[0], pos_PV[1]) >= 2.0) return kStOk;
     
-
-    uint32_t nTracks_global = pico_event->numberOfGlobalTracks();
-    //uint32_t nTracks_primary = fPicoDst->numberOfPrimaryTracks();
+    // Isobar dataset triggers
+    // See https://online.star.bnl.gov/RunLogRun18/ for trigger IDs
+    // MinBias
+    if (pico_event->isTrigger(600003)) goto run;
+    if (pico_event->isTrigger(600001)) goto run; 
+    if (pico_event->isTrigger(600011)) goto run;
+    if (pico_event->isTrigger(600021)) goto run;
+    if (pico_event->isTrigger(600031)) goto run;
+    return kStOk;
+  run:
     
-    for (uint32_t i_track = 0; i_track < nTracks_global; i_track++) {
-      StPicoTrack *pTrack = fPicoDst->track(i_track);
-      
-      if (!pTrack) continue;
 
-      // Track quality cuts :: 
-      if (!pTrack->isPrimary() ||                                                // Primary tracks
-          pTrack->pPt() <= 0.2 ||                                                // Track pT must be at least 0.2 GeV
-          pTrack->pPt() >= 30. ||                                                // Track pT must be at most 30 GeV
-	  std::abs(pTrack->nHitsFit()) <= 15 ||                                  // Must have 15 hits in TPC or other trackers
-	  std::abs(static_cast<float>(pTrack->nHitsFit())/
-	                              pTrack->nHitsMax()) <= 0.52 ||             // Must have 52% of possible hits
-          pTrack->gDCA(pos_PV[0], pos_PV[1], pos_PV[2]) <= 1.0)                  // DCA to PV less than 1cm
-        continue;
-      
-      fastjet::PseudoJet jTrack(pTrack->pMom()[0], 
-                                pTrack->pMom()[1],
-				pTrack->pMom()[2],
-				TMath::Hypot(PION_MASS, pTrack->pPtot()) );
-      
-      // Check that the pseudorapidity of the track is in bounds
-      if (std::fabs(jTrack.pseudorapidity()) >= 1.0) continue;
-      
-      // Add to FastJet vector
-      stable_particles.push_back(jTrack);
-
-    }// End of PicoDst event track loop
-
-    if (ghost_grid_area) {
-      fastjet::PseudoJet ghost;
-      for (int ir = 0; ir <= nGhost_rap; ++ir) {
-	// For massless particles like ghosts, rapidity = pseudorapidity
-        double longitude = (ir + 0.5) * (2.0 / nGhost_rap) - 1.0;
-        for (int iphi = 1; iphi <= nGhost_phi; ++iphi) {
-          double phi = (iphi + 0.5) * (TMath::TwoPi() / nGhost_phi) - TMath::Pi();
-          ghost.reset_momentum_PtYPhiM(ghost_pt, longitude, phi, 0);
-          stable_particles.push_back(ghost);
-        }
-      }// End of ghost loop
-    }// End of ghost append
-
-    // Perform the clustering
-    fastjet::ClusterSequence clustering(stable_particles, jet_definition);
-    std::vector<fastjet::PseudoJet> final_jets = sorted_by_pt(clustering.inclusive_jets(jetcut_minpT_full));
-
-    for (fastjet::PseudoJet jet : final_jets) {
-      if (std::fabs(jet.eta()) >= 1.0 - jet_radius) continue; 
-      
-      // Compute area and tabulate constituents, removing ghosts
-      bJet_nconstituents = 0;
-      bJet_area = 0;
-      double dA = (2.0 / nGhost_rap) * (TMath::TwoPi() / nGhost_phi);
-      for (fastjet::PseudoJet c : jet.constituents()) {
-        // Increment area for ghost
-	if (c.pt() <= 1e-50) {bJet_area += dA; continue;}
-        
-	// Otherwise, a real track
-	++bJet_nconstituents;
-      }// End of constituent loop
-
-      // Remaining variables
-      bJet_pt = jet.pt();
-      bJet_phi = jet.phi_std();
-      bJet_eta = jet.pseudorapidity();
-
-      // Fill the tree
-      fSampleTree->Fill();
-
-    }// End of jet loop
-    
-    
-    
-    
-    
-    
-    // concurrently pass to jet interface to test
+    // Pass into jet interface to perform jet clustering
     fJetInterface->ClusterPicoJets(fPicoDst);
-  } else { // MuDST
-    for(uint32_t i_PV = 0; i_PV < fMuDst->numberOfPrimaryVertices(); i_PV++) {
-      
-    }
-  }
+  }// End of PicoDST
   
   
 

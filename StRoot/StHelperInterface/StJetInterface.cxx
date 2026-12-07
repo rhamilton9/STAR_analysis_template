@@ -283,7 +283,7 @@ void StJetInterface::BookJetHistograms() {
   
   // 2D hist for jet transverse momentum vs. eta/phi position
   std::snprintf(buffer_name, 100, "h%sJetEtaPhiPt",sChargedFull[fClusterEMCalTowers]);
-  std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];%s jet p_{T}",sChargedFull[fClusterEMCalTowers]);
+  std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];%s jet #it{p}_{T}",sChargedFull[fClusterEMCalTowers]);
   fJetPhiRapHist[1]         = new TH2D(buffer_name,buffer_title, 120, -TMath::Pi(), TMath::Pi(), 120, -1.1, 1.1);
   fWriteList->AddLast(fJetPhiRapHist[1]);
   
@@ -298,7 +298,7 @@ void StJetInterface::BookJetHistograms() {
   
   // 2D hist for jet constituent eta/phi position (All constituents)
   std::snprintf(buffer_name, 100, "h%sJetConstitAllEtaPhiPt",sChargedFull[fClusterEMCalTowers]);
-  std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];%s jet constituent p_{T} (All constituents)",sChargedFull[fClusterEMCalTowers]);
+  std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];%s jet constituent #it{p}_{T} (All constituents)",sChargedFull[fClusterEMCalTowers]);
   fJetConstitPhiRapHist[3]  = new TH2D(buffer_name,buffer_title, 120, -TMath::Pi(), TMath::Pi(), 44, -1.1, 1.1);
   fWriteList->AddLast(fJetConstitPhiRapHist[3]);
   
@@ -310,7 +310,7 @@ void StJetInterface::BookJetHistograms() {
   
   // 2D hist for jet constituent eta/phi position (charged constituents)
   std::snprintf(buffer_name, 100, "h%sJetConstitChargedEtaPhiPt",sChargedFull[fClusterEMCalTowers]);
-  std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];%s jet constituent p_{T} (Tracks only)",sChargedFull[fClusterEMCalTowers]);
+  std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];%s jet constituent #it{p}_{T} (Tracks only)",sChargedFull[fClusterEMCalTowers]);
   fJetConstitPhiRapHist[4]  = new TH2D(buffer_name,buffer_title, 120, -TMath::Pi(), TMath::Pi(), 120, -1.1, 1.1);
   fWriteList->AddLast(fJetConstitPhiRapHist[4]);
   
@@ -332,6 +332,17 @@ void StJetInterface::BookJetHistograms() {
   
   // *----------- Histograms for QA / helpful checks
 
+  // Histograms for track eta/phi counts that are passed into jet clustering
+  std::snprintf(buffer_name, 100, "hInputTrackHistCounts");
+  std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];Jet Clustering Input Track Counts");
+  fInputTrackHist[0]        = new TH2D(buffer_name, buffer_title, 120, -TMath::Pi(), TMath::Pi(), 120, -1.0, 1.0);
+  fWriteList->AddLast(fInputTrackHist[0]);
+
+  // Histograms for track eta/phi pT that are passed into jet clustering
+  std::snprintf(buffer_name, 100, "hInputTrackPt");
+  std::snprintf(buffer_title,150, ";#phi [rad];#eta [rad];Jet Clustering Input Track #it{p}_{T}");
+  fInputTrackHist[1]        = new TH2D(buffer_name, buffer_title, 120, -TMath::Pi(), TMath::Pi(), 120, -1.0, 1.0);
+  fWriteList->AddLast(fInputTrackHist[1]);
 
   // Total energy in each EMCal tower before hadronic correction
   std::snprintf(buffer_name, 100, "hEMCalRawEnergy");
@@ -585,8 +596,6 @@ void StJetInterface::SetBadTowerList(TString file, bool is_SoftID = false) {
   while (std::getline(badtowerfile, line)) {
     if (line[0] == '#') continue; // comments
     
-    std::cout << line << std::endl;
-
     // Handle both comma deliniated and '\n' delineated lists
     std::stringstream linestream(line);
     std::string entry;
@@ -607,7 +616,6 @@ void StJetInterface::SetBadTowerList(TString file, bool is_SoftID = false) {
       }// End of error checks
       
       // All errors cleared -- set the bad tower
-      std::cout << "Setting bad tower :: " << towernumber << std::endl;
       fIsBadTower[towernumber - is_SoftID] = true;
     }
   }// End of check for bad run list
@@ -699,7 +707,10 @@ int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
     
     // Add to FastJet vector
     stable_particles.push_back(jTrack);
-    
+    if (fCollectJetHistograms) {
+      fInputTrackHist[0]->Fill(jTrack.phi_std(), jTrack.pseudorapidity());
+      fInputTrackHist[1]->Fill(jTrack.phi_std(), jTrack.pseudorapidity(), jTrack.pt());
+    }
 
     // Continue to next loop if not considering full jets
     if (!fClusterEMCalTowers) continue;
