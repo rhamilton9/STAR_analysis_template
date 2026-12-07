@@ -10,6 +10,7 @@
 //   - Aug. 20, 2026 : Created StJetInterface class for jet reco handling
 //   - Aug. 21, 2026 : Added rho*A subtraction
 //   - Aug. 28, 2026 : Added hadronic correction
+//   - Dec.  6, 2026 : Implemented EMCal QA bad run/tower lists, improved BEMC handling
 // 
 // ------------------------------------------------------------------------
 
@@ -193,7 +194,7 @@ StJetInterface::~StJetInterface() {
 
 // Create and store histograms for Primary Vertex reconstruction/quality
 void StJetInterface::BookJetHistograms() {
-  std::cout << "StJetInterface:INFO  - Booking Particle Identification plots in subdirectory \033[31mJetInfoPlots\033[39m of output TFile. " << endl;
+  std::cout << "StJetInterface:INFO  - Booking Jet plots in subdirectory \033[31mJetInfoPlots\033[39m of output TFile. " << endl;
   
   // Set up TDirectory within the output file
   TDirectory *dirs[2] = {0};
@@ -624,8 +625,13 @@ int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
   std::vector<fastjet::PseudoJet> stable_particles;
   StPicoEvent* pico_event = picoDst->event();
 
+  // Skip bad PicoDST
   if (!pico_event) return 0;
+  
+  // If clustering EMCal (full jet), skip events with no BEMC
+  if (fClusterEMCalTowers && picoDst->numberOfBTowHits() == 0) return 0;
 
+  // Setup helpful classes for later
   TVector3 pos_PV = pico_event->primaryVertex();
   St_bemcMapC* btowMap = St_bemcMapC::instance();
   
