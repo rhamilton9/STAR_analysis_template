@@ -239,13 +239,13 @@ void StJetInterface::BookJetHistograms() {
   // Distribution of jet constituent counts - all constituents
   std::snprintf(buffer_name, 100, "h%sJetAllConstituents",sChargedFull[fClusterEMCalTowers]);
   std::snprintf(buffer_title,150, ";Total Constituent Multiplicity;%s jet count",sChargedFull[fClusterEMCalTowers]);
-  fJetNConstituentsHist[0]  = new TH1D(buffer_name,buffer_title, 500, 0, 500);
+  fJetNConstituentsHist[0]  = new TH1D(buffer_name,buffer_title, 200, 0, 200);
   fWriteList->AddLast(fJetNConstituentsHist[0]);
   
   // Distribution of jet constituent counts - charged constituents
   std::snprintf(buffer_name, 100, "h%sJetConstituents",sChargedFull[fClusterEMCalTowers]);
   std::snprintf(buffer_title,150, ";Charged Constituent Multiplicity;%s jet count",sChargedFull[fClusterEMCalTowers]);
-  fJetNConstituentsHist[1]  = new TH1D(buffer_name,buffer_title, 50, 0, 50);
+  fJetNConstituentsHist[1]  = new TH1D(buffer_name,buffer_title, 100, 0, 100);
   fWriteList->AddLast(fJetNConstituentsHist[1]);
   
   // Raw jet pT distribution
@@ -257,7 +257,7 @@ void StJetInterface::BookJetHistograms() {
   // Rho*A corrected jet pT
   std::snprintf(buffer_name, 100, "h%sJetPtRhoA",sChargedFull[fClusterEMCalTowers]);
   std::snprintf(buffer_title,150, ";#rhoA Corrected jet #it{p}_{T} [GeV/c];%s jet count",sChargedFull[fClusterEMCalTowers]);
-  fJetPtHist[1]             = new TH1D(buffer_name,buffer_title, 100, 0, 100); 
+  fJetPtHist[1]             = new TH1D(buffer_name,buffer_title, 130, -30, 100); 
   fWriteList->AddLast(fJetPtHist[1]);
   
   // Jet area from ghost clustering

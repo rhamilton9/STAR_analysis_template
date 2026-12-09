@@ -71,7 +71,7 @@
 
 
 
-#define TEMP_JET_CLUSTER
+#define JET_CLUSTER
 const float jet_radius = 0.4;      // Radians
 const float jetcut_minpT_full = 5; // GeV
 
@@ -95,7 +95,7 @@ StTemplateMaker::StTemplateMaker(const char *name) : StMaker(name), // Inheritan
 	fCollectPIDHistograms(true),                  // Switch for collecting PID data histograms
 	fCollectJetHistograms(true),                  // Switch for collecting Jet data histograms
 	fCollectPVHistograms(true),                   // Switch for collecting primary vertex histograms
-	fWriteDataTree(true),                         // Switch for collecting data to TTree
+	fWriteDataTree(false),                         // Switch for collecting data to TTree
         fHasBadTowerList(false),                      // Switch for bad tower list when one is added
         fBadTowerListIsSoftID(false),                 // Flag to denote a bad tower list that is soft ID indexed (i.e. from 1, not 0).
 	fOutputFileName("output.root"),               // Name of output file where histograms are written
@@ -181,7 +181,7 @@ Int_t StTemplateMaker::Init() {
     fSampleTree->Branch("bEvent_tofmult",         &bEvent_tofmult,        "bEvent_tofmult/I");          // Event : ToF Multiplicity
     std::cout << "StTemplateMaker:INFO  - Data TTree initialized." << std::endl;
 
-#ifdef TEMP_JET_CLUSTER
+#ifdef JET_CLUSTER
     fSampleTree->Branch("bJet_nconstituents",     &bJet_nconstituents,    "bJet_nconstituents/I");      // Jet : Number of constituents
     fSampleTree->Branch("bJet_pt",                &bJet_pt,               "bJet_pt/F");                 // Jet : Transverse momentum
     fSampleTree->Branch("bJet_phi",               &bJet_phi,              "bJet_phi/F");                // Jet : Azimuthal angle
@@ -400,86 +400,111 @@ Int_t StTemplateMaker::Make() {
   if (fIsPicoAnalysis) {// PicoDST
     fPicoDst = StPicoDst::instance();
     if (!fPicoDst) return kStOK;
-  } else {// MuDST 
-    fMuDst = StMuDst::instance();
-    if (!fMuDst) return kStOK;
-  }// End of pointer set
+    return MakePicoDst();
+  }
+  
+  // Otherwise, MuDST 
+  fMuDst = StMuDst::instance();
+  if (!fMuDst) return kStOK;
+  return MakeMuDst();
+}// End of StTemplateMaker::Make()
 
-#ifndef TEMP_JET_CLUSTER
-  //================================================================================= Add analysis functionality below
+
+
+// The main analysis loop for PicoDST
+// PicoDST and MuDST must be separated since
+// they have slightly different information and 
+// method names (do not inherit some larger class)
+//
+// Assumes the member fPicoDst points to a valid picoDst
+Int_t StTemplateMaker::MakePicoDst() {  
+  StPicoEvent* pico_event = fPicoDst->event();
+  if (!pico_event) return kStOk;
+  
+  //================================================================================= Add analysis functionality below (PicoDst)
+  
   if (fSampleHist->GetEntries() == 0) std::cout << "Hello world!" << std::endl;
   fSampleHist->FillRandom("gaus", 1);
   
-  if (fWriteDataTree) {
-    // Get relevant parameters from MuDST/PicoDST
-    if (fIsPicoAnalysis) {// PicoDST
-      StPicoEvent* pico_event = fPicoDst->event();
-
-      bRun_id = pico_event->runId();
-      bEvent_id = pico_event->eventId();
-      bEvent_Vz = pico_event->vzVpd();
-      bEvent_vertexrank = pico_event->ranking(); // PV rank, for pileup identification
-      bEvent_refmult = pico_event->refMult();
-      bEvent_tofmult = pico_event->btofTrayMultiplicity();
-    }// End of PicoDST
-
-    else { // MuDST
-      StMuEvent* mu_event = fMuDst->event();
-      
-      // Loop over all candidate primary vertices
-      for(uint32_t i_PV = 0; i_PV < fMuDst->numberOfPrimaryVertices(); i_PV++) {
-        StMuPrimaryVertex* vertex = fMuDst->primaryVertex(i_PV);
-        if(!vertex) continue;
-        
-        bRun_id = mu_event->runId();
-        bEvent_id = mu_event->eventId();
-        bEvent_Vz = mu_event->vpdVz();
-        bEvent_vertexrank = vertex->ranking(); // PV rank, for pileup identification
-        bEvent_refmult = mu_event->refMult(i_PV);
-        bEvent_tofmult = mu_event->btofTrayMultiplicity();
-      }// End of PV loop
-    }// End of MuDST
+  // Perform some vertex quality cuts
+  // TODO interface
+  TVector3 pos_PV = pico_event->primaryVertex();
+  if (bEvent_Vz <= -35.0 || bEvent_Vz >= 25.0 ||
+      TMath::Hypot(pos_PV[0], pos_PV[1]) >= 2.0) return kStOk;
     
+  // Isobar dataset triggers
+  // See https://online.star.bnl.gov/RunLogRun18/ for trigger IDs
+  // MinBias
+  if (pico_event->isTrigger(600003)) goto runPico;
+  if (pico_event->isTrigger(600001)) goto runPico; 
+  if (pico_event->isTrigger(600011)) goto runPico;
+  if (pico_event->isTrigger(600021)) goto runPico;
+  if (pico_event->isTrigger(600031)) goto runPico;
+  return kStOk;
+runPico:
+    
+#ifdef JET_CLUSTER
+  // Pass into jet interface to perform jet clustering
+  fJetInterface->ClusterPicoJets(fPicoDst);
+#endif
+  
+  
+  // Write relevant parameters from PicoDST to TTree for EBE analysis
+  if (fWriteDataTree) {
+    StPicoEvent* pico_event = fPicoDst->event();
+
+    bRun_id = pico_event->runId();
+    bEvent_id = pico_event->eventId();
+    bEvent_Vz = pico_event->vzVpd();
+    bEvent_vertexrank = pico_event->ranking(); // PV rank, for pileup identification
+    bEvent_refmult = pico_event->refMult();
+    bEvent_tofmult = pico_event->btofTrayMultiplicity();
+
+    fSampleTree->Fill();
+  }// End of tree write
+
+  //================================================================================= Add analysis functionality above (PicoDst) 
+
+  return kStOK;
+}// End of StTemplateMaker::MakePicoDst
+
+
+
+// The main analysis loop for MuDST
+// PicoDST and MuDST must be separated since
+// they have slightly different information and 
+// method names (do not inherit some larger class)
+//
+// Assumes the member fMuDst points to a valid picoDst
+Int_t StTemplateMaker::MakeMuDst() {  
+  StMuEvent* mu_event = fMuDst->event();
+  
+  //================================================================================= Add analysis functionality below (MuDst)
+  if (fSampleHist->GetEntries() == 0) std::cout << "Hello world!" << std::endl;
+  fSampleHist->FillRandom("gaus", 1);
+    
+  // Write relevant parameters from MuDST to TTree for EBE analysis
+  if (fWriteDataTree) {
+    // Loop over all candidate primary vertices
+    for(uint32_t i_PV = 0; i_PV < fMuDst->numberOfPrimaryVertices(); i_PV++) {
+      StMuPrimaryVertex* vertex = fMuDst->primaryVertex(i_PV);
+      if(!vertex) continue;
+      
+      bRun_id = mu_event->runId();
+      bEvent_id = mu_event->eventId();
+      bEvent_Vz = mu_event->vpdVz();
+      bEvent_vertexrank = vertex->ranking(); // PV rank, for pileup identification
+      bEvent_refmult = mu_event->refMult(i_PV);
+      bEvent_tofmult = mu_event->btofTrayMultiplicity();
+    }// End of PV loop
     
     fSampleTree->Fill();
   }// End of tree write
 
-  //================================================================================= Add analysis functionality above
-#else 
- 
-  if (fIsPicoAnalysis) {// PicoDST
-    StPicoEvent* pico_event = fPicoDst->event();
-    
-    if (!pico_event) return kStOk;
+  //================================================================================= Add analysis functionality above (MuDst) 
 
-
-    // Perform some vertex quality cuts
-    // TODO interface
-    TVector3 pos_PV = pico_event->primaryVertex();
-    if (bEvent_Vz <= -35.0 || bEvent_Vz >= 25.0 ||
-        TMath::Hypot(pos_PV[0], pos_PV[1]) >= 2.0) return kStOk;
-    
-    // Isobar dataset triggers
-    // See https://online.star.bnl.gov/RunLogRun18/ for trigger IDs
-    // MinBias
-    if (pico_event->isTrigger(600003)) goto run;
-    if (pico_event->isTrigger(600001)) goto run; 
-    if (pico_event->isTrigger(600011)) goto run;
-    if (pico_event->isTrigger(600021)) goto run;
-    if (pico_event->isTrigger(600031)) goto run;
-    return kStOk;
-  run:
-    
-
-    // Pass into jet interface to perform jet clustering
-    fJetInterface->ClusterPicoJets(fPicoDst);
-  }// End of PicoDST
-  
-  
-
-#endif
   return kStOK;
-}// End of StTemplateMaker::Make()
+}// End of StTemplateMaker::MakeMuDst
 
 
 

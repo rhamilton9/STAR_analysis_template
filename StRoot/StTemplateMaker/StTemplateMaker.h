@@ -160,6 +160,8 @@ public:
   virtual Int_t Init();
   virtual Int_t InitRun(Int_t runumber);
   virtual Int_t Make();
+  virtual Int_t MakePicoDst();
+  virtual Int_t MakeMuDst();
   virtual Int_t Finish();
   Bool_t        Check();
   // Plotting, QA, debug, memory, etc. utility
