@@ -21,14 +21,19 @@
 #include "TNtuple.h"
 #include "TTree.h"
 #include "TSystem.h"
+#include "TH1D.h"
+#include "TH2D.h"
 
 // STAR PID classes
 
 // PicoDST classes 
+#include "StPicoDstMaker/StPicoDstMaker.h"
 #include "StPicoEvent/StPicoDst.h"
 #include "StPicoEvent/StPicoEvent.h"
 #include "StPicoEvent/StPicoTrack.h"
 #include "StPicoEvent/StPicoBTofPidTraits.h"
+#include "StPicoEvent/StPicoBEmcPidTraits.h"
+#include "StPicoEvent/StPicoBTowHit.h"
 
 // MuDST classes
 #include "StMuDSTMaker/COMMON/StMuDst.h"
@@ -37,6 +42,13 @@
 // StRefMult classes
 #include "StRefMultCorr/StRefMultCorr.h"
 #include "StRefMultCorr/CentralityMaker.h"
+
+// Misc STAR classes
+#include "StDetectorDbMaker/St_bemcMapC.h"
+#include "StEmcUtil/projection/StEmcPosition.h"
+
+// Other misc classes
+#include <sstream>
 
 // One can include local classes from other packages, so long as they are in the StRoot directory
 // Any code or external packages not implemented in StRoot (https://github.com/star-bnl/star-sw/tree/main/StRoot)
@@ -47,10 +59,7 @@
 
 
 // Declare ROOT class impelentation
-// This labels all contents of this file as body for the class.
-//
-// Must correspond to ClassDef in header class
-ClassImp(StPIDInterface);
+// StPIDInterface);
 
 // Global pointer to current StPIDInterface
 StPIDInterface* gStPIDInterface;
@@ -61,6 +70,9 @@ StPIDInterface::StPIDInterface() :
 //      These variables can be changed only by interacting with class setters, defined in the header file.
 //      Defining these variables here declares them available as external objects to other methods in this file
 //      that live outside the class body
+        fMaxRapidity(1.0),                            // Maximum (pseudo)rapidity range to accept tracks
+        fEMCalMinEnergyThreshold(0.5),               // Threshold to consider EMCal towers for clustering into jets (in GeV)
+	fHadCorrCoeff(1.00),                          // Fraction of charged track energy to subtract from EMCal towers
 	fCollectPIDHistograms(true),                  // Switch for collecting PID data histograms
 	fOutputFile(nullptr) {                        // TFile pointer to output file
   // Set global pointer to &this on construction
@@ -73,6 +85,17 @@ StPIDInterface::StPIDInterface() :
   // issues if random data were accessed on accident. 
   // In principle this is in std namespace but current rcf has GNU implementation instead
   memset(memory_zero_begin, 0, memory_zero_end - memory_zero_begin + 1);
+  
+  // *--------- Misc Initializers
+  
+  fEmcPosition = new StEmcPosition();
+  
+  
+  // Add together all the unused physical constants in 
+  //    StRoot/StarClassLibrary/PhysicalConstants.h
+  // so that Helen doesn't laugh at me for having warnings in my compilation
+  double appeaseHelen = halfpi + pi2 + hbarc_squared + electron_charge + Bohr_radius + alpha_rcl2 + twopi_mc2_rcl2;
+  appeaseHelen = appeaseHelen / 2; // So that appeaseHelen is not itself unused
   
 
   // Add any initializers that should be run on object creation (i.e. as a constructor)
@@ -113,14 +136,105 @@ void StPIDInterface::BookPIDHistograms() {
 
   // Set up PID plots in this directory
   
+  fWriteList = new TObjArray();
+
+  // Strings used to reflect key settings
+
+  // buffer for more robust plot initialization
+  char buffer_name[100];
+  char buffer_title[150];
+  
+  // *----------- Histograms for UE/Background information
+
+
+  // Recostructed Pi0 invariant mass
+  std::snprintf(buffer_name, 100, "hMassNeutralPion");
+  std::snprintf(buffer_title,150, ";#pi^{0} -> #gamma#gamma Invariant Mass #it{m}_{#gamma#gamma} [GeV];Pair Counts");
+  fHistMassPiNeutral        = new TH1D(buffer_name,buffer_title, 1000, 0, 1);
+  fWriteList->AddLast(fHistMassPiNeutral);
+  
+  
+  // Recostructed Rho+ invariant mass
+  std::snprintf(buffer_name, 100, "hMassChargedRho");
+  std::snprintf(buffer_title,150, ";#rho^{#pm} -> #pi^{#pm}#pi^{0} Invariant Mass #it{m}_{#pi^{#pm}#gamma#gamma} [GeV];Counts");
+  fHistMassRhoCharged       = new TH1D(buffer_name,buffer_title, 1000, 0.3, 1.5);
+  fWriteList->AddLast(fHistMassRhoCharged);
+  
+  
+  // Recostructed D0 invariant mass
+  std::snprintf(buffer_name, 100, "hMassNeutralD");
+  std::snprintf(buffer_title,150, ";D^{0} -> #pi^{#pm}#rho^{#mp} Invariant Mass #it{m}_{#pi^{#pm}#pi^{#mp}#gamma#gamma} [GeV];Counts");
+  fHistMassDNeutral         = new TH1D(buffer_name,buffer_title, 1000, 0.5, 3.0);
+  fWriteList->AddLast(fHistMassDNeutral);
+
   // End of PID plot construction
   
-
-
   // Return to parent directory
   dirs[0]->cd();
 }// End of StPIDInterface::BookPIDHistograms
 
+
+
+// Write jet plots to output TDirectory
+void StPIDInterface::WritePIDHistograms() {
+  TDirectory* holddir = TDirectory::CurrentDirectory();
+  
+  // Check that the directory exists
+  TDirectory* outdir = holddir->GetDirectory("PIDInfoPlots"); 
+  assert(outdir);
+  outdir->cd();
+
+  // Write TObjects to JetInfoPlots directory
+  TObjArrayIter it(fWriteList);
+  while (TNamed* data_obj = (TNamed*)it.Next()) {
+    data_obj->Write(data_obj->GetName(), TObject::kOverwrite);
+  }
+  
+  // return to base directory
+  holddir->cd();
+  return;
+}
+
+
+
+// Set the bad tower list
+// For efficiency, the list is converted to a boolean array 
+// for rapid access when performing jet clustering
+void StPIDInterface::SetBadTowerList(TString file, bool is_SoftID = false) {
+  std::string line;
+  std::cout << "StPIDInterface:INFO  - Setting EMCal bad tower list. !!!NOTE Input towers are assumed to be indexed from 0 (i.e. NOT SoftID)!!! \033[31m";
+  std::cout << file << "\033[39m." << std::endl;
+  
+  std::ifstream badtowerfile(file.Data());
+  
+  while (std::getline(badtowerfile, line)) {
+    if (line[0] == '#') continue; // comments
+    
+    // Handle both comma deliniated and '\n' delineated lists
+    std::stringstream linestream(line);
+    std::string entry;
+    while (std::getline(linestream,entry,',')) {
+      // Attempt to get a valid number from the stream
+      uint32_t towernumber;
+      try {
+        towernumber = std::stoi(entry);
+      } catch (std::invalid_argument const& error) {
+         continue;
+      } catch (std::out_of_range const& error) {
+         continue;
+      } if (towernumber < 0 || towernumber >= 4800) {
+        std::cout << "\033[33mWarning\033[39m in <StPIDInterface::SetBadTowerList>: Input file contains a tower outside [0,4799]: " << towernumber << std::endl;
+        std::cout << " ->This is either due to an error in the file, or towers are not indexed from zero. " << std::endl;
+	std::cout << " ->Please check input requested file :: " << file << std::endl;
+	continue;
+      }// End of error checks
+      
+      // All errors cleared -- set the bad tower
+      fIsBadTower[towernumber - is_SoftID] = true;
+    }
+  }// End of check for bad run list
+  return;
+}// End of StPIDInterface::SetBadTowerList
 
 
 
@@ -131,15 +245,131 @@ void StPIDInterface::BookPIDHistograms() {
 // can be passed only between methods internal to the class (i.e. other methods in this file)
 
 
-// A sample helper method
-// Note that the method should be declared virtually in the
-// header file, where the class implementation is defined!
-// 
-// This method is "private"
-void StPIDInterface::TemplateHelper(/* inputs to the helper function */) {
-  // Insert functionality here
-  return;
-}// End of StPIDInterface::TemplateHelper
+// Perform the clustering on a PicoDST event
+int StPIDInterface::ReconstructDzeroPico(StPicoDst* picoDst) {
+  StPicoEvent* pico_event = picoDst->event();
+
+  // Skip bad PicoDST
+  if (!pico_event) return 0;
+  
+  // Attempting with pi0 daughter, must skip events with no BEMC
+  if (picoDst->numberOfBTowHits() == 0) return 0;
+
+  // Setup helpful objects for later
+  TVector3 pos_PV = pico_event->primaryVertex();
+  StThreeVectorF pos_PV_StFormat = StThreeVectorF(pos_PV[0], pos_PV[1], pos_PV[2]);
+  // TODO handle vertex quality, event quality in separate class
+  if (pico_event->ranking() < 0) return 0;
+  
+  
+  // *------- Record Barrel EM Cal tower hits along with candidate energy to match to particles later
+  // Note that when the BEMC fires, all tower energies are recorded. 
+  double mapBEMC_index_energy[4800] = { 0 }; // array of tower energies 
+  StThreeVectorF tow_pos[4800];
+  //St_bemcMapC* btowMap = St_bemcMapC::instance();
+  for (uint32_t i_tower = 0; i_tower < 4800; ++i_tower) {
+    StPicoBTowHit* cTower = picoDst->btowHit(i_tower);
+    
+    // Skip bad towers, whether noted in DST or by external QA
+    if (cTower->isBad() ||
+        cTower->energy() < 0 ||
+        fIsBadTower[i_tower]) continue;
+    
+    // Skip towers that fail to meet the energy threshold
+    if (cTower->energy() < fEMCalMinEnergyThreshold) continue;
+
+    // Mark energy for this tower
+    mapBEMC_index_energy[i_tower] = cTower->energy();
+    
+    // Compute tower coordinates relative to the primary vertex, convert to momentum vector (asserting photon)
+    // Note that this class uses tower SoftID (indexed from 1)
+    // See: https://www.star.bnl.gov/webdata/dox/html/StEmcPosition_8cxx_source.html#l00480
+    // -R
+    tow_pos[i_tower] = fEmcPosition->getPosFromVertex(pos_PV_StFormat, i_tower + 1);
+  }// End of bTow selection
+
+  
+
+  // *------- Use TPC tracks to perform hadronic correction
+
+  uint32_t nTracks_global = pico_event->numberOfGlobalTracks();
+  for (uint32_t i_track = 0; i_track < nTracks_global; i_track++) {
+    StPicoTrack* pTrack = picoDst->track(i_track);
+    
+    if (!pTrack) continue;
+
+    // Track quality cuts :: 
+    // TODO move track cuts to separate interface
+    if (!pTrack->isPrimary() ||                                                // Primary tracks
+        pTrack->pPt() <= 0.2 ||                                                // Track pT must be at least 0.2 GeV
+        pTrack->pPt() >= 30. ||                                                // Track pT must be at most 30 GeV
+        std::abs(pTrack->nHitsFit()) <= 15 ||                                  // Must have 15 hits in TPC or other trackers
+        std::abs(static_cast<float>(pTrack->nHitsFit())/
+	                            pTrack->nHitsMax()) <= 0.52 ||             // Must have 52% of possible hits
+        pTrack->gDCA(pos_PV[0], pos_PV[1], pos_PV[2]) <= 1.0)                  // DCA to PV less than 1cm
+      continue;
+    
+    
+    double track_E = TMath::Hypot(0.13957039, pTrack->pPtot());
+    
+    // Check if the particle is matched to a BEMC tower, and remove 
+    // its energy to avoid double counting. We only remove tracks
+    // which will be considered in the analysis (i.e. pass all cuts)
+    if (pTrack->isBemcMatchedTrack()) {
+      int matched_tow_index = pTrack->bemcTowerIndex();
+      // Both exact (matched index > 0) and close (index < 0) matched towers are included here, 
+      // though this can be changed in principle. 
+      // See https://www.star.bnl.gov/webdata/dox/html/classStPicoTrack.html#a89b5a7297850a04b8bdd1cc0620790f8
+      // -R
+      
+      // Subtract the momentum of the hadronic track from the matched tower
+      mapBEMC_index_energy[std::abs(matched_tow_index) - 1] -= fHadCorrCoeff * track_E;
+      
+
+    }// End of BEMC matching consideration
+  }// End of PicoDst event track loop
+  
+  
+  // Use the hadronic corrected energy to set the position vector magnitude
+  for (uint32_t i_tower = 0; i_tower < 4800; ++i_tower)
+      tow_pos[i_tower].setMagnitude(mapBEMC_index_energy[i_tower]);
+  
+  
+  // *------- Use the hadronic corrected EMCal energy to reconstruct Pi0
+  for (uint32_t i_tower = 0; i_tower < 4800; ++i_tower) {
+    
+    // Skip bad towers, whether noted in DST or by external QA
+    if (picoDst->btowHit(i_tower)->isBad() ||
+        mapBEMC_index_energy[i_tower] < fEMCalMinEnergyThreshold ||
+        fIsBadTower[i_tower]) continue;
+
+    for (uint32_t j_tower = 0; j_tower < 4800; ++j_tower) {
+      
+      // Skip bad towers, whether noted in DST or by external QA
+      if (picoDst->btowHit(j_tower)->isBad() ||
+          mapBEMC_index_energy[j_tower] < fEMCalMinEnergyThreshold ||
+          fIsBadTower[j_tower]) continue;
+      
+      // Get pi0 invariant mass, assuming full BEMC energy is a single photon.
+      // This results in significant smearing, but since we are aiming to 
+      // reconstruct D0 through triple coincidence, it will hopefully be ok. 
+      // -R
+
+      double total_energy = mapBEMC_index_energy[i_tower] + mapBEMC_index_energy[j_tower];
+      double m2_local = (total_energy * total_energy -
+	                 ( (tow_pos[i_tower][0] + tow_pos[j_tower][0]) * (tow_pos[i_tower][0] + tow_pos[j_tower][0])
+			  +(tow_pos[i_tower][1] + tow_pos[j_tower][1]) * (tow_pos[i_tower][1] + tow_pos[j_tower][1])
+			  +(tow_pos[i_tower][2] + tow_pos[j_tower][2]) * (tow_pos[i_tower][2] + tow_pos[j_tower][2])) );
+      // Fill the histogram
+      fHistMassPiNeutral->Fill(std::sqrt(m2_local));
+    }// End of bTow selection (j)
+  }// End of bTow selection (i)
+  
+  
+  // Find pion candidates for rho+, D0 reconstruction
+  
+  return 1;
+}// End of StPIDInterface::
 
 
 

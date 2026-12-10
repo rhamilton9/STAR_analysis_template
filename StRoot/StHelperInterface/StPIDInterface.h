@@ -52,7 +52,7 @@ class StMuDst;
 class StRefMultCorr;
 
 // Other classes
-
+class StEmcPosition;
 
 
 // Static variables used elsewhere in the class 
@@ -81,9 +81,19 @@ private:
   // Input data files
   StMuDst*                         	fMuDst; 					// Pointer to MuDST file to read
   StPicoDst*                        	fPicoDst;                          		// Pointer to PicoDST file to read
+  StEmcPosition*                        fEmcPosition;                                   // Class for getting certain BEMC info
+  
+  // Bad tower trackers
+  Bool_t fIsBadTower[4800];
   
   // TObject pointers
-  TH1D*					fPIDHistograms[10];                                    // Sample histogram
+  TObjArray* fWriteList;
+  
+  // TObject pointers
+  
+  TH1D*					fHistMassPiNeutral;                             // Recostructed Pi0 invariant mass
+  TH1D*					fHistMassRhoCharged;                            // Recostructed Rho+ invariant mass
+  TH1D*					fHistMassDNeutral;                              // Recostructed D0 invariant mass
   
   // *----------- END class variables with bitwise overwrite
   Char_t memory_zero_end[1];
@@ -93,6 +103,11 @@ private:
   // Variables which are initialized in the constructor with a default value should be defined here,
   // so that they are not overwritten by zeros in the memory
   
+  // PID settings that take numerical values
+  double   fMaxRapidity;             // Maximum (pseudo)rapidity range to accept tracks
+  double   fEMCalMinEnergyThreshold; // Threshold to consider EMCal towers for clustering into jets (in GeV)
+  double   fHadCorrCoeff;            // Fraction of charged track energy to subtract from EMCal towers
+  
   // Class behavior flags
   Bool_t fCollectPIDHistograms;
   
@@ -101,15 +116,21 @@ private:
   
   
   // Private class methods -- must be defined and can only be accessed within StPIDInterface.cxx
-  void TemplateHelper();
   
 
 public: 
   // Public class variables
   
 
-  // Public class methods -- functions available outside of StTempalteMaker.cxx
+  // Public class methods -- functions available outside of StPIDInterface.cxx
+  virtual void WritePIDHistograms();
   
+  // PID definitions and setup
+  virtual void SetBadTowerList(TString file, bool is_SoftID);
+  
+  // Key functionality
+  virtual int ReconstructDzeroPico(StPicoDst* picoDst);
+
   // Constructor
   StPIDInterface();
   // Destructor
@@ -119,6 +140,9 @@ public:
 //  static void    PrintMem(const Char_t *opt = "");
   // Setters
   void SetCollectPIDHistograms() 		{ fCollectPIDHistograms = true; }
+  void SetMaxRapidity(double max_rap)           { fMaxRapidity = max_rap; }
+  void SetMECalMinEnergyThreshold(double min)   { fEMCalMinEnergyThreshold = min; } 
+  void SetHadronicCorrectionCoeff(double c)     { fHadCorrCoeff = c; }
   void SetOutputFile(TFile* newfile)            { fOutputFile = newfile; }
 
   // Getters

@@ -5,8 +5,8 @@
 #define STARLIB_HelperInterface
 
 #include "StTemplateInterface.cxx"
-#include "StPIDInterface.cxx"
 #include "StJetInterface.cxx"
+#include "StPIDInterface.cxx"
 
 
 

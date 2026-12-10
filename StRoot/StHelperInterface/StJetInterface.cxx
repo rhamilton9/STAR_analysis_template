@@ -629,8 +629,6 @@ void StJetInterface::SetBadTowerList(TString file, bool is_SoftID = false) {
 
 // Perform the clustering on a PicoDST event
 int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
-  // Add tracks to stable particle vector
-  std::vector<fastjet::PseudoJet> stable_particles;
   StPicoEvent* pico_event = picoDst->event();
 
   // Skip bad PicoDST
@@ -639,7 +637,7 @@ int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
   // If clustering EMCal (full jet), skip events with no BEMC
   if (fClusterEMCalTowers && picoDst->numberOfBTowHits() == 0) return 0;
 
-  // Setup helpful classes for later
+  // Setup helpful objects for later
   TVector3 pos_PV = pico_event->primaryVertex();
   St_bemcMapC* btowMap = St_bemcMapC::instance();
   
@@ -680,6 +678,8 @@ int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
   uint32_t nTracks_global = pico_event->numberOfGlobalTracks();
   //uint32_t nTracks_primary = picoDst->numberOfPrimaryTracks();
   
+  // Add tracks to stable particle vector
+  std::vector<fastjet::PseudoJet> stable_particles;
   for (uint32_t i_track = 0; i_track < nTracks_global; i_track++) {
     StPicoTrack* pTrack = picoDst->track(i_track);
     

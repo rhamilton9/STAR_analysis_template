@@ -71,9 +71,9 @@
 
 
 
-#define JET_CLUSTER
-const float jet_radius = 0.4;      // Radians
-const float jetcut_minpT_full = 5; // GeV
+// Preprocessor flags to turn on certain features of the template
+//#define JET_CLUSTER
+#define RECO_DZERO
 
 
 // Declare ROOT class impelentation
@@ -156,6 +156,9 @@ Int_t StTemplateMaker::Init() {
   fJetInterface->SetFullJets();
   fJetInterface->SetJetMinPt(10);
   fJetInterface->SetGhostArea(0.01);
+  
+  // Set PID settings through StPIDInterface
+  if (fHasBadTowerList) fPIDInterface->SetBadTowerList(fBadTowerListFileName, fBadTowerListIsSoftID);
   
   // Set up quality control histograms
   fOutputFile->cd();
@@ -442,12 +445,18 @@ Int_t StTemplateMaker::MakePicoDst() {
   if (pico_event->isTrigger(600031)) goto runPico;
   return kStOk;
 runPico:
-    
+  
+
+  // Sample functionality :: Jet reconstruction
 #ifdef JET_CLUSTER
   // Pass into jet interface to perform jet clustering
   fJetInterface->ClusterPicoJets(fPicoDst);
 #endif
   
+  // Sample functionality :: D0 meson reconstruction
+#ifdef RECO_DZERO
+  fPIDInterface->ReconstructDzeroPico(fPicoDst);
+#endif
   
   // Write relevant parameters from PicoDST to TTree for EBE analysis
   if (fWriteDataTree) {
@@ -517,6 +526,7 @@ Int_t StTemplateMaker::Finish() {
   fOutputFile->cd();
   
   // Write objects from helper interface
+  if (fCollectPIDHistograms) fPIDInterface->WritePIDHistograms();
   if (fCollectJetHistograms) fJetInterface->WriteJetHistograms();
   
   // Write any objects defined in the analysis scope

@@ -83,7 +83,6 @@ private:
   // Bad tower trackers
   Bool_t fIsBadTower[4800];
   
-  
   // TObject pointers
   TObjArray* fWriteList;
   
@@ -131,7 +130,7 @@ public:
   // Public class variables
   
 
-  // Public class methods
+  // Public class methods -- functions available outside of StJetInterface.cxx
   
   // Jet definitions and setup
   void    SetJetAlgorithm(TString algo);
@@ -140,6 +139,7 @@ public:
   void    SetJetAreaType(TString area);
   void    SetMaxRapidity(double max_rap);
   void    SetGhostArea(double ghost_area);
+  virtual void SetBadTowerList(TString file, bool is_SoftID);
   
   // Performing clustering
   int     ClusterPicoJets(StPicoDst* picoDst);
@@ -158,10 +158,10 @@ public:
   void SetClusterEMCalTowers(bool emc)          { fClusterEMCalTowers = emc; }
   void SetJetMinPt(double minpt)                { fJetMinPt = minpt; };
   void SetBTowConstituentMass(double mass)      { fEMCalConstituentMass2 = mass*mass; }
+  void SetHadronicCorrectionCoeff(double c)     { fHadCorrCoeff = c; }
   void SetMECalMinEnergyThreshold(double min)   { fEMCalMinEnergyThreshold = min; } 
   void SetCollectJetHistograms(bool fHist)      { fCollectJetHistograms = fHist; }
   void SetOutputFile(TFile* newfile)            { fOutputFile = newfile; }
-  virtual void SetBadTowerList(TString file, bool is_SoftID);
 
   // Getters
   TFile* GetOutputFile() 			{ return fOutputFile; }
