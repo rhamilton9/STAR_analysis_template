@@ -25,14 +25,14 @@
 #include "TH2D.h"
 
 // STAR PID classes
+#include "StPicoEvent/StPicoBTofPidTraits.h"
+#include "StPicoEvent/StPicoBEmcPidTraits.h"
 
 // PicoDST classes 
 #include "StPicoDstMaker/StPicoDstMaker.h"
 #include "StPicoEvent/StPicoDst.h"
 #include "StPicoEvent/StPicoEvent.h"
 #include "StPicoEvent/StPicoTrack.h"
-#include "StPicoEvent/StPicoBTofPidTraits.h"
-#include "StPicoEvent/StPicoBEmcPidTraits.h"
 #include "StPicoEvent/StPicoBTowHit.h"
 
 // MuDST classes
@@ -71,9 +71,10 @@ StPIDInterface::StPIDInterface() :
 //      Defining these variables here declares them available as external objects to other methods in this file
 //      that live outside the class body
         fMaxRapidity(1.0),                            // Maximum (pseudo)rapidity range to accept tracks
-        fEMCalMinEnergyThreshold(0.5),               // Threshold to consider EMCal towers for clustering into jets (in GeV)
+        fEMCalMinEnergyThreshold(0.5),                // Threshold to consider EMCal towers for clustering into jets (in GeV)
 	fHadCorrCoeff(1.00),                          // Fraction of charged track energy to subtract from EMCal towers
 	fCollectPIDHistograms(true),                  // Switch for collecting PID data histograms
+	fdEdXMode(1),                                 // Control using regular (1) or corrected (2) dEdX
 	fOutputFile(nullptr) {                        // TFile pointer to output file
   // Set global pointer to &this on construction
   gStPIDInterface = this;
@@ -132,20 +133,50 @@ void StPIDInterface::BookPIDHistograms() {
   assert(dirs[1]);
   dirs[1]->cd();
   
-  std::cout << "In the PID helper class!" << std::endl;
-
   // Set up PID plots in this directory
   
   fWriteList = new TObjArray();
-
+  
   // Strings used to reflect key settings
+  char dEdX_modes[2][15] = {"Uncorr","Corr"};
+  const int nPID_mode = 9;
+  char PID_separated[nPID_mode][15] = {
+    "All","Electron","Muon","Pion","Kaon","Proton","Deuteron","Tritium","Helium3"
+  };
 
   // buffer for more robust plot initialization
   char buffer_name[100];
   char buffer_title[150];
   
   // *----------- Histograms for UE/Background information
+  
+  // Construct log-normal binning for dEdX
+  int nbin_momentum = 100;
+  double momentum_range[2] = {0.1, 10};
+  std::vector<double> momentum_binedge = std::vector<double>();
+  double logbinrange[2] = {TMath::Log(momentum_range[0]), TMath::Log(momentum_range[1])};
+  double delta_log_binedge = (logbinrange[1] - logbinrange[0]) / nbin_momentum;
+  for (int i = 0; i <= nbin_momentum; ++i) momentum_binedge.push_back(TMath::Exp(logbinrange[0] + i * delta_log_binedge));
 
+  for (int iPID = 0; iPID < nPID_mode; ++iPID) {
+    // TPC energy loss PID
+    std::snprintf(buffer_name, 100, "hTPCdEdX%s%s",dEdX_modes[fdEdXMode - 1],PID_separated[iPID]);
+    std::snprintf(buffer_title,150, ";Total Momentum #it{p} [GeV];TPC dE/dX (%s) [KeV/cm];Counts",dEdX_modes[fdEdXMode - 1]);
+    fHistTPCdEdX[iPID]        = new TH2D(buffer_name,buffer_title, nbin_momentum, momentum_binedge.data(), 200, 0, 50);
+    fWriteList->AddLast(fHistTPCdEdX[iPID]);
+    
+    // TOF 1/beta PID
+    std::snprintf(buffer_name, 100, "hTOFBeta%s",PID_separated[iPID]);
+    std::snprintf(buffer_title,150, ";Total Momentum #it{p} [GeV];TOF 1/#beta [A.U.];Counts");
+    fHistTOFBeta[iPID]        = new TH2D(buffer_name,buffer_title, nbin_momentum, momentum_binedge.data(), 200, 0, 50);
+    fWriteList->AddLast(fHistTOFBeta[iPID]);
+    
+    // TOF mass PID
+    std::snprintf(buffer_name, 100, "hTOFBeta%s",PID_separated[iPID]);
+    std::snprintf(buffer_title,150, ";Total Momentum #it{p} [GeV];TOF Mass m^{2} [GeV^{2}];Counts");
+    fHistTOFMass[iPID]        = new TH2D(buffer_name,buffer_title, nbin_momentum, momentum_binedge.data(), 200, 0, 50);
+    fWriteList->AddLast(fHistTOFMass[iPID]);
+  }// End of species-separated plots
 
   // Recostructed Pi0 invariant mass
   std::snprintf(buffer_name, 100, "hMassNeutralPion");
@@ -291,8 +322,11 @@ int StPIDInterface::ReconstructDzeroPico(StPicoDst* picoDst) {
   
 
   // *------- Use TPC tracks to perform hadronic correction
-
-  uint32_t nTracks_global = pico_event->numberOfGlobalTracks();
+  // (Also keep track of kaon, pion candidates)
+  
+  const uint32_t nTracks_global = pico_event->numberOfGlobalTracks();
+  bool* bPID_pion = static_cast<bool*>(std::malloc(sizeof(bool) * nTracks_global));
+  bool* bPID_kaon = static_cast<bool*>(std::malloc(sizeof(bool) * nTracks_global));
   for (uint32_t i_track = 0; i_track < nTracks_global; i_track++) {
     StPicoTrack* pTrack = picoDst->track(i_track);
     
@@ -309,6 +343,7 @@ int StPIDInterface::ReconstructDzeroPico(StPicoDst* picoDst) {
         pTrack->gDCA(pos_PV[0], pos_PV[1], pos_PV[2]) <= 1.0)                  // DCA to PV less than 1cm
       continue;
     
+    // *---- Hadronic correction for EMCal Towers
     
     double track_E = TMath::Hypot(0.13957039, pTrack->pPtot());
     
@@ -327,6 +362,46 @@ int StPIDInterface::ReconstructDzeroPico(StPicoDst* picoDst) {
       
 
     }// End of BEMC matching consideration
+    
+    
+    // *---- TOF PID
+    
+    StPicoBTofPidTraits* btofPid = picoDst->btofPidTraits(pTrack->bTofPidTraitsIndex());
+    if (!btofPid)
+    double betaTof = btofPid->btofBeta();
+    double m2Tof = pTrack->pPtot() * pTrack->pPtot()*(1./(betaTof * betaTof) - 1.);
+
+    fHistTOFBeta[0]->Fill(pTrack->pPtot(), betaTof);
+    fHistTOFMass[0]->Fill(pTrack->pPtot(), m2Tof);
+
+    // *---- TPC PID
+    
+    fHistTPCdEdX[0]->Fill(pTrack->pPtot(), pTrack->dEdx());
+
+    // Check for pion, kaon PID hypotheses
+    double dEdX_nsigma[8] = {pTrack->dEdxPull(5.109989461E-04, fdEdXMode, 1), //0 - e
+			     pTrack->dEdxPull(0.1056583745, fdEdXMode, 1),    //1 - mu
+                             pTrack->dEdxPull(0.139570, fdEdXMode, 1),        //2 - pi
+                             pTrack->dEdxPull(0.493677, fdEdXMode, 1),        //3 - K
+                             pTrack->dEdxPull(0.938272, fdEdXMode, 1),        //4 - p
+                             pTrack->dEdxPull(1.876124, fdEdXMode, 1),        //5 - d
+                             pTrack->dEdxPull(2.809432, fdEdXMode, 1),        //6 - t
+                             pTrack->dEdxPull(2.809413, fdEdXMode, 2)};       //7 - He3
+    double req_nsigma[8] = {1, 1, 2, 2, 2, 2, 2, 2};
+    
+    for (int iPID = 0; iPID < 8; ++iPID) {
+      if (std::fabs(dEdX_nsigma[iPID]) < req_nsigma[iPID]) {
+        fHistTPCdEdX[iPID + 1]->Fill(pTrack->pPtot(), pTrack->dEdx());
+        
+        // For not just use dEdX, but ToF information will be very valuable later!
+	fHistTOFBeta[iPID + 1]->Fill(pTrack->pPtot(), betaTof);
+	fHistTOFMass[iPID + 1]->Fill(pTrack->pPtot(), m2Tof);
+
+	if (iPID == 2)      bPID_pion[i_track] = true;
+        else if (iPID == 3) bPID_kaon[i_track] = true;
+      }
+    }// End TPC PID
+
   }// End of PicoDst event track loop
   
   
@@ -355,11 +430,17 @@ int StPIDInterface::ReconstructDzeroPico(StPicoDst* picoDst) {
       // reconstruct D0 through triple coincidence, it will hopefully be ok. 
       // -R
 
-      double total_energy = mapBEMC_index_energy[i_tower] + mapBEMC_index_energy[j_tower];
-      double m2_local = (total_energy * total_energy -
+      double m2_local = 2 * (mapBEMC_index_energy[i_tower] * mapBEMC_index_energy[j_tower] - 
+                             (tow_pos[i_tower][0] * tow_pos[j_tower][0] + 
+                              tow_pos[i_tower][1] * tow_pos[j_tower][1] + 
+                              tow_pos[i_tower][2] * tow_pos[j_tower][2]) ); 
+      
+      /* Long definition (more computationally intensive
+      (total_energy * total_energy -
 	                 ( (tow_pos[i_tower][0] + tow_pos[j_tower][0]) * (tow_pos[i_tower][0] + tow_pos[j_tower][0])
 			  +(tow_pos[i_tower][1] + tow_pos[j_tower][1]) * (tow_pos[i_tower][1] + tow_pos[j_tower][1])
 			  +(tow_pos[i_tower][2] + tow_pos[j_tower][2]) * (tow_pos[i_tower][2] + tow_pos[j_tower][2])) );
+      */
       // Fill the histogram
       fHistMassPiNeutral->Fill(std::sqrt(m2_local));
     }// End of bTow selection (j)
@@ -368,6 +449,9 @@ int StPIDInterface::ReconstructDzeroPico(StPicoDst* picoDst) {
   
   // Find pion candidates for rho+, D0 reconstruction
   
+  // Free memory and return
+  std::free(bPID_pion);
+  std::free(bPID_kaon);
   return 1;
 }// End of StPIDInterface::
 

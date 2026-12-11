@@ -44,6 +44,7 @@ class TFile;
 class TChain;
 class TTree;
 class TH1D;
+class TH2D;
 class TString;
 
 // STAR classes
@@ -91,6 +92,9 @@ private:
   
   // TObject pointers
   
+  TH2D*					fHistTPCdEdX[9];                                // TPC energy loss PID
+  TH2D*					fHistTOFBeta[9];                                // TOF 1/beta PID
+  TH2D*					fHistTOFMass[9];                                // TOF mass PID
   TH1D*					fHistMassPiNeutral;                             // Recostructed Pi0 invariant mass
   TH1D*					fHistMassRhoCharged;                            // Recostructed Rho+ invariant mass
   TH1D*					fHistMassDNeutral;                              // Recostructed D0 invariant mass
@@ -110,7 +114,8 @@ private:
   
   // Class behavior flags
   Bool_t fCollectPIDHistograms;
-  
+  Int_t  fdEdXMode;                  // Control using regular (1) or corrected (2) dEdX
+
   // Output data files/formatting
   TFile* fOutputFile;
   
@@ -139,6 +144,8 @@ public:
   void           BookPIDHistograms();
 //  static void    PrintMem(const Char_t *opt = "");
   // Setters
+  void SetUncorrecteddEdX()                     { fdEdXMode = 1; }
+  void SetCorrecteddEdX()                       { fdEdXMode = 2; }
   void SetCollectPIDHistograms() 		{ fCollectPIDHistograms = true; }
   void SetMaxRapidity(double max_rap)           { fMaxRapidity = max_rap; }
   void SetMECalMinEnergyThreshold(double min)   { fEMCalMinEnergyThreshold = min; } 
