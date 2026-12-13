@@ -71,7 +71,7 @@ StPIDInterface::StPIDInterface() :
 //      Defining these variables here declares them available as external objects to other methods in this file
 //      that live outside the class body
         fMaxRapidity(1.0),                            // Maximum (pseudo)rapidity range to accept tracks
-        fEMCalMinEnergyThreshold(0.5),                // Threshold to consider EMCal towers for clustering into jets (in GeV)
+        fEMCalMinEnergyThreshold(1.0),               // Threshold to consider EMCal towers for clustering into jets (in GeV)
 	fHadCorrCoeff(1.00),                          // Fraction of charged track energy to subtract from EMCal towers
 	fCollectPIDHistograms(true),                  // Switch for collecting PID data histograms
 	fdEdXMode(1),                                 // Control using regular (1) or corrected (2) dEdX
@@ -168,13 +168,13 @@ void StPIDInterface::BookPIDHistograms() {
     // TOF 1/beta PID
     std::snprintf(buffer_name, 100, "hTOFBeta%s",PID_separated[iPID]);
     std::snprintf(buffer_title,150, ";Total Momentum #it{p} [GeV];TOF 1/#beta [A.U.];Counts");
-    fHistTOFBeta[iPID]        = new TH2D(buffer_name,buffer_title, nbin_momentum, momentum_binedge.data(), 200, 0, 50);
+    fHistTOFBeta[iPID]        = new TH2D(buffer_name,buffer_title, nbin_momentum, momentum_binedge.data(), 200, 0, 1.2);
     fWriteList->AddLast(fHistTOFBeta[iPID]);
     
     // TOF mass PID
-    std::snprintf(buffer_name, 100, "hTOFBeta%s",PID_separated[iPID]);
+    std::snprintf(buffer_name, 100, "hTOFMass%s",PID_separated[iPID]);
     std::snprintf(buffer_title,150, ";Total Momentum #it{p} [GeV];TOF Mass m^{2} [GeV^{2}];Counts");
-    fHistTOFMass[iPID]        = new TH2D(buffer_name,buffer_title, nbin_momentum, momentum_binedge.data(), 200, 0, 50);
+    fHistTOFMass[iPID]        = new TH2D(buffer_name,buffer_title, nbin_momentum, momentum_binedge.data(), 200, 0, 5);
     fWriteList->AddLast(fHistTOFMass[iPID]);
   }// End of species-separated plots
 
@@ -191,6 +191,11 @@ void StPIDInterface::BookPIDHistograms() {
   fHistMassRhoCharged       = new TH1D(buffer_name,buffer_title, 1000, 0.3, 1.5);
   fWriteList->AddLast(fHistMassRhoCharged);
   
+  // Recostructed Pi0, Rho+ 2D histogram
+  std::snprintf(buffer_name, 100, "hMassChargedRhoComposite");
+  std::snprintf(buffer_title,150, ";#it{m}_{#gamma#gamma} [GeV];#it{m}_{#pi^{#pm}#gamma#gamma} [GeV];Counts");
+  fHistMassRhoChargedComposite = new TH2D(buffer_name,buffer_title, 100, 0.05, 0.35, 100, 0.3, 1.0);
+  fWriteList->AddLast(fHistMassRhoChargedComposite);
   
   // Recostructed D0 invariant mass
   std::snprintf(buffer_name, 100, "hMassNeutralD");
@@ -366,14 +371,16 @@ int StPIDInterface::ReconstructDzeroPico(StPicoDst* picoDst) {
     
     // *---- TOF PID
     
-    StPicoBTofPidTraits* btofPid = picoDst->btofPidTraits(pTrack->bTofPidTraitsIndex());
-    if (!btofPid)
-    double betaTof = btofPid->btofBeta();
-    double m2Tof = pTrack->pPtot() * pTrack->pPtot()*(1./(betaTof * betaTof) - 1.);
+    double betaTof = -1;
+    double mTof = -1;
+    if (pTrack->isTofTrack()) {
+      StPicoBTofPidTraits* btofPid = picoDst->btofPidTraits(pTrack->bTofPidTraitsIndex());
+      betaTof = btofPid->btofBeta();
+      mTof = std::sqrt(pTrack->pPtot() * pTrack->pPtot()*(1./(betaTof * betaTof) - 1.));
 
-    fHistTOFBeta[0]->Fill(pTrack->pPtot(), betaTof);
-    fHistTOFMass[0]->Fill(pTrack->pPtot(), m2Tof);
-
+      fHistTOFBeta[0]->Fill(pTrack->pPtot(), betaTof);
+      fHistTOFMass[0]->Fill(pTrack->pPtot(), mTof);
+    }
     // *---- TPC PID
     
     fHistTPCdEdX[0]->Fill(pTrack->pPtot(), pTrack->dEdx());
@@ -393,13 +400,31 @@ int StPIDInterface::ReconstructDzeroPico(StPicoDst* picoDst) {
       if (std::fabs(dEdX_nsigma[iPID]) < req_nsigma[iPID]) {
         fHistTPCdEdX[iPID + 1]->Fill(pTrack->pPtot(), pTrack->dEdx());
         
-        // For not just use dEdX, but ToF information will be very valuable later!
-	fHistTOFBeta[iPID + 1]->Fill(pTrack->pPtot(), betaTof);
-	fHistTOFMass[iPID + 1]->Fill(pTrack->pPtot(), m2Tof);
-
-	if (iPID == 2)      bPID_pion[i_track] = true;
-        else if (iPID == 3) bPID_kaon[i_track] = true;
-      }
+        
+	if (iPID == 2) {
+	  bPID_pion[i_track] = true;
+          
+          // Use ToF information if it is available
+	  // TODO change from mass cut to 1/beta cut with proper sigma
+          if (pTrack->isTofTrack() && std::fabs(mTof - 0.139570) > 0.05) {
+	    bPID_pion[i_track] = false;
+	  } else {
+	    fHistTOFBeta[iPID + 1]->Fill(pTrack->pPtot(), betaTof);
+	    fHistTOFMass[iPID + 1]->Fill(pTrack->pPtot(), mTof);
+          }
+	} else if (iPID == 3) {
+	  bPID_kaon[i_track] = true;
+          
+          // Use ToF information if it is available
+	  // TODO change from mass cut to 1/beta cut with proper sigma
+          if (pTrack->isTofTrack() && std::fabs(mTof - 0.493677) > 0.20) {
+	    bPID_kaon[i_track] = false;
+	  } else {
+	    fHistTOFBeta[iPID + 1]->Fill(pTrack->pPtot(), betaTof);
+	    fHistTOFMass[iPID + 1]->Fill(pTrack->pPtot(), mTof);
+	  }
+	}
+      }// End of PID candidates loop
     }// End TPC PID
 
   }// End of PicoDst event track loop
@@ -410,7 +435,8 @@ int StPIDInterface::ReconstructDzeroPico(StPicoDst* picoDst) {
       tow_pos[i_tower].setMagnitude(mapBEMC_index_energy[i_tower]);
   
   
-  // *------- Use the hadronic corrected EMCal energy to reconstruct Pi0
+  // *------- Use the hadronic corrected EMCal energy to reconstruct Pi0 and rho+
+  
   for (uint32_t i_tower = 0; i_tower < 4800; ++i_tower) {
     
     // Skip bad towers, whether noted in DST or by external QA
@@ -430,19 +456,39 @@ int StPIDInterface::ReconstructDzeroPico(StPicoDst* picoDst) {
       // reconstruct D0 through triple coincidence, it will hopefully be ok. 
       // -R
 
-      double m2_local = 2 * (mapBEMC_index_energy[i_tower] * mapBEMC_index_energy[j_tower] - 
-                             (tow_pos[i_tower][0] * tow_pos[j_tower][0] + 
-                              tow_pos[i_tower][1] * tow_pos[j_tower][1] + 
-                              tow_pos[i_tower][2] * tow_pos[j_tower][2]) ); 
-      
-      /* Long definition (more computationally intensive
-      (total_energy * total_energy -
-	                 ( (tow_pos[i_tower][0] + tow_pos[j_tower][0]) * (tow_pos[i_tower][0] + tow_pos[j_tower][0])
-			  +(tow_pos[i_tower][1] + tow_pos[j_tower][1]) * (tow_pos[i_tower][1] + tow_pos[j_tower][1])
-			  +(tow_pos[i_tower][2] + tow_pos[j_tower][2]) * (tow_pos[i_tower][2] + tow_pos[j_tower][2])) );
-      */
+      double m2_local_pizero = 2 * (mapBEMC_index_energy[i_tower] * mapBEMC_index_energy[j_tower] - 
+                                    (tow_pos[i_tower][0] * tow_pos[j_tower][0] + 
+                                     tow_pos[i_tower][1] * tow_pos[j_tower][1] + 
+                                     tow_pos[i_tower][2] * tow_pos[j_tower][2]) ); 
+      double m_local_pizero = std::sqrt(m2_local_pizero);
+
       // Fill the histogram
-      fHistMassPiNeutral->Fill(std::sqrt(m2_local));
+      fHistMassPiNeutral->Fill(m_local_pizero);
+
+      // Check if the mass is within the range to pass onto rho meson reconstruction
+      if (m2_local_pizero < 0.005 || m2_local_pizero > 0.09) continue;
+
+      // Attempt to match to a charged pion to form a rho meson
+      StThreeVectorF momentum_pizero = tow_pos[i_tower] + tow_pos[j_tower];
+      double energy_pizero = TMath::Hypot(momentum_pizero.magnitude(), m_local_pizero);
+      for (uint32_t i_track = 0; i_track < nTracks_global; i_track++) {
+	if (!bPID_pion[i_track]) continue;
+	StPicoTrack* pTrack = picoDst->track(i_track);
+        
+        if (!pTrack) continue;
+
+	double energy_pion = TMath::Hypot(pTrack->pPtot(), 0.139570);
+	double m2_local_rho = m2_local_pizero + 0.0194798 + 2*(energy_pizero * energy_pion - 
+	                                                       (momentum_pizero[0] * pTrack->pMom()[0] + 
+							        momentum_pizero[1] * pTrack->pMom()[1] + 
+								momentum_pizero[2] * pTrack->pMom()[2])); 
+        double m_local_rho = std::sqrt(m2_local_rho);
+	
+	// Fill histograms
+	fHistMassRhoCharged->Fill(m_local_rho);
+        fHistMassRhoChargedComposite->Fill(m_local_pizero, m_local_rho);
+      } // End of Rho+ reconstruction
+
     }// End of bTow selection (j)
   }// End of bTow selection (i)
   

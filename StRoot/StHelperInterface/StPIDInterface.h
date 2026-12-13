@@ -97,6 +97,7 @@ private:
   TH2D*					fHistTOFMass[9];                                // TOF mass PID
   TH1D*					fHistMassPiNeutral;                             // Recostructed Pi0 invariant mass
   TH1D*					fHistMassRhoCharged;                            // Recostructed Rho+ invariant mass
+  TH2D*					fHistMassRhoChargedComposite;                   // Recostructed Pi0, Rho+ 2D histogram
   TH1D*					fHistMassDNeutral;                              // Recostructed D0 invariant mass
   
   // *----------- END class variables with bitwise overwrite
