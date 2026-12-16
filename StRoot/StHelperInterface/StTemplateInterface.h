@@ -7,9 +7,7 @@
 // No GenAI tools were used in the making of this file!
 //
 // Changelog: 
-//   - Aug. 20, 2026 : Created StTemplateInterface class for jet reco handling
-//   - Aug. 21, 2026 : Added rho*A subtraction
-//   - Aug. 28, 2026 : Added hadronic correction
+//   - Dec. 6th, 2026 : Created StTemplateInterface class as a base file to make new interfaces
 // 
 // ------------------------------------------------------------------------
 

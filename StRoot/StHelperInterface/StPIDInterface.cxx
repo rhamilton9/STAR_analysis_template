@@ -1,10 +1,11 @@
 // ------------------------------------------------------------------------
 //
 // Simple STAR PID Interfacer class 
-// Made by R. Hamilton [date]
+// Made by R. Hamilton 
 // No GenAI tools were used in the making of this file!
 //
 // Changelog: 
+
 // 
 // ------------------------------------------------------------------------
 
@@ -446,6 +447,9 @@ int StPIDInterface::ReconstructDzeroPico(StPicoDst* picoDst) {
 
     for (uint32_t j_tower = 0; j_tower < 4800; ++j_tower) {
       
+      // Skip self-correlations
+      if (i_tower == j_tower) continue;
+
       // Skip bad towers, whether noted in DST or by external QA
       if (picoDst->btowHit(j_tower)->isBad() ||
           mapBEMC_index_energy[j_tower] < fEMCalMinEnergyThreshold ||

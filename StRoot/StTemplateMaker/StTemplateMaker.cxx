@@ -72,8 +72,8 @@
 
 
 // Preprocessor flags to turn on certain features of the template
-//#define JET_CLUSTER
-#define RECO_DZERO
+#define JET_CLUSTER
+//#define RECO_DZERO
 
 
 // Declare ROOT class impelentation

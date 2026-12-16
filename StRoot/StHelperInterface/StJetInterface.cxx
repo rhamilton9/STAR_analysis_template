@@ -693,7 +693,8 @@ int StJetInterface::ClusterPicoJets(StPicoDst* picoDst) {
         std::abs(pTrack->nHitsFit()) <= 15 ||                                  // Must have 15 hits in TPC or other trackers
         std::abs(static_cast<float>(pTrack->nHitsFit())/
 	                            pTrack->nHitsMax()) <= 0.52 ||             // Must have 52% of possible hits
-        pTrack->gDCA(pos_PV[0], pos_PV[1], pos_PV[2]) <= 1.0)                  // DCA to PV less than 1cm
+        //(pTrack->charge() == 1 && pTrack->sDCA )
+	pTrack->gDCA(pos_PV[0], pos_PV[1], pos_PV[2]) < 1.0)                  // DCA to PV less than 1cm
       continue;
     
     fastjet::PseudoJet jTrack(pTrack->pMom()[0], 
